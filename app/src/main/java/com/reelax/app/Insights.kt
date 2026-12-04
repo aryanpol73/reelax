@@ -311,16 +311,22 @@ fun AppDetailScreen(pkg: String, tick: Int) {
 }
 
 /** Thirty small rings, each filled to that day's share of the line. */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MonthRings(history: List<Pair<LocalDate, Int>>, limit: Int) {
-    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp), maxItemsInEachRow = 7) {
-        history.forEach { (d, n) ->
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
-                    MiniRing(n.toFloat() / limit.coerceAtLeast(1))
+    // Rows of seven. A short last row keeps the same cell width (empty cells fill the rest),
+    // so its rings don't stretch to fill the row.
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        history.chunked(7).forEach { week ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                week.forEach { (d, n) ->
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
+                            MiniRing(n.toFloat() / limit.coerceAtLeast(1))
+                        }
+                        Text("${d.dayOfMonth}", style = androidx.compose.ui.text.TextStyle(fontFamily = Manrope, fontSize = 11.sp, color = C.Faint))
+                    }
                 }
-                Text("${d.dayOfMonth}", style = androidx.compose.ui.text.TextStyle(fontFamily = Manrope, fontSize = 11.sp, color = C.Faint))
+                repeat(7 - week.size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }

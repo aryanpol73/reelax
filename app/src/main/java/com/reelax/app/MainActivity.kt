@@ -110,7 +110,9 @@ class MainActivity : FragmentActivity() {
         window.setBackgroundDrawable(ColorDrawable(bg))
         tab = intent.getIntExtra(EXTRA_TAB, 0)
         unlocked = !lockRequired()
-        val coldStart = savedInstanceState == null && !intent.hasExtra(EXTRA_TAB)
+        // The brand intro plays on the first cold start of the day, not on every launch.
+        val coldStart = savedInstanceState == null && !intent.hasExtra(EXTRA_TAB) && Store.introDay() != Store.today()
+        if (coldStart) Store.setIntroDay(Store.today())
         setContent {
             ReelaxTheme(dark) {
                 CompositionLocalProvider(LocalAuth provides ::authenticate) {

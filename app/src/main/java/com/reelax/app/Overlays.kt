@@ -227,9 +227,10 @@ class Overlays(private val service: AccessibilityService) {
         col.addView(button("Close $app", filled = true, onLeave), lp(matchW = true))
         col.addView(more, lp(matchW = true, top = 10))
         root.addView(col, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        root.announceForAccessibility("Paused for $seconds seconds. Reel $reel, your line was $line.")
 
         putBlock(root, lock = false, stage)
+        // Only once it's on screen: Android drops announcements from a view with no window.
+        root.announceForAccessibility("Paused for $seconds seconds. Reel $reel, your line was $line.")
 
         // A clock, not an animator: it still counts correctly with system animations off.
         val start = SystemClock.uptimeMillis()
@@ -277,8 +278,9 @@ class Overlays(private val service: AccessibilityService) {
         col.addView(button("Earn more reels", filled = true, onEarn), lp(matchW = true))
         col.addView(button("Leave $app", filled = false, onLeave), lp(matchW = true, top = 10))
         root.addView(col, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-        root.announceForAccessibility("$title. $body")
         putBlock(root, lock = true, gate)
+        // Only once it's on screen: Android drops announcements from a view with no window.
+        root.announceForAccessibility("$title. $body")
         haptic(root, HapticFeedbackConstants.CLOCK_TICK)
 
         if (clock != null && reopensAt != null) handler.post(object : Runnable {

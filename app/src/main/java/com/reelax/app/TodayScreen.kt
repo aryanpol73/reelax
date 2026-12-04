@@ -72,7 +72,7 @@ fun TodayScreen(tick: Int, onEarn: () -> Unit) {
                 Display(greeting, 26.sp)
                 Body(LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM")), C.Muted, 13.sp)
             }
-            Chip(if (streak > 0) "◆ $streak ${if (streak == 1) "day" else "days"}" else "◆ Seals", selected = streak > 0) { nav(Sub.Seals) }
+            Chip(if (streak > 0) "$streak ${if (streak == 1) "day" else "days"}" else "Seals", selected = streak > 0, jewel = true) { nav(Sub.Seals) }
             Spacer(Modifier.width(8.dp))
             RoundButton("Settings", { nav(Sub.Settings) }) { NavGlyph(NavIcon.Settings, C.Ivory, 20.dp) }
         }
@@ -130,7 +130,10 @@ fun TodayScreen(tick: Int, onEarn: () -> Unit) {
         RCard(Modifier.pressable(onClickLabel = "Open Wrapped") { nav(Sub.Story) }, tint = C.Plum.copy(alpha = if (C.p.dark) 0.20f else 0.10f)) {
             Eyebrow("Brain-rot Wrapped", C.Ivory)
             Display("Your week, wrapped.", 24.sp)
-            Body("Eight slides on how your last seven days went. Tap to play.", C.Muted, 14.sp)
+            // The story leaves out slides it has no data for, so say how many there really are.
+            val slides = remember(tick / 30) { storySlideCount(ctx) }
+            val word = listOf("Zero", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight").getOrElse(slides) { "$slides" }
+            Body("$word slides on how your last seven days went. Tap to play.", C.Muted, 14.sp)
         }
     }
 
@@ -152,7 +155,7 @@ private fun HeroDial(used: Int, allowance: Int, mood: Color, dim: Boolean) {
     val flip by animateFloatAsState(if (back) 180f else 0f, if (reduce) tween(0) else tween(420, easing = Motion.Standard), label = "flip")
     val status = when {
         Store.inBedtime() -> "Bedtime. Reels rest until ${Store.bedTo()}:00."
-        used == 0 -> "Nothing counted yet. We'll keep quiet count."
+        used == 0 -> "Nothing counted yet. We'll keep a quiet count."
         used > allowance -> "${used - allowance} past your line. The pause is on."
         used >= allowance * 0.8 -> "${allowance - used} left. Enjoy them."
         else -> "${allowance - used} left before the pause"

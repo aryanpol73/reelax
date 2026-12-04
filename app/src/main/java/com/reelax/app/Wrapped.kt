@@ -67,7 +67,6 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import kotlin.math.ceil
 import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
@@ -325,6 +324,9 @@ private fun CountUp(target: Double, color: Color, size: TextUnit = 96.sp, format
     Big(format(a.value.toDouble()), color, size)
 }
 
+/** How many slides the story will show right now (some only appear when there's data for them). */
+fun storySlideCount(ctx: android.content.Context): Int = buildSlides(ctx, Stats.week(ctx)).size
+
 private fun buildSlides(ctx: android.content.Context, w: Stats.Week): List<Slide> {
     val out = mutableListOf<Slide>()
     val awakeMinutes = 16 * 60 * 7
@@ -374,6 +376,8 @@ private fun buildSlides(ctx: android.content.Context, w: Stats.Week): List<Slide
     out += Slide(Story.Gold, Story.OnGold) { fg ->
         val km = w.meters / 1000
         val towers = w.meters / 828.0
+        // One count for both the sentence and the drawing, so they always agree.
+        val n = towers.roundToInt()
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center) {
             Label("Your thumb travelled", fg)
             Row(verticalAlignment = Alignment.Bottom) {
@@ -381,9 +385,15 @@ private fun buildSlides(ctx: android.content.Context, w: Stats.Week): List<Slide
                 Text(if (km >= 1) " km" else " m", style = numeral(32.sp, fg))
             }
             Spacer(Modifier.height(10.dp))
-            Line(if (towers >= 1) "That's ${"%.0f".format(towers)} Burj Khalifas, stacked end to end." else Stats.compare(w.meters), fg, 21.sp)
+            Line(
+                when {
+                    towers < 1 -> Stats.compare(w.meters)
+                    n == 1 -> "That's one Burj Khalifa, ground to tip."
+                    else -> "That's $n Burj Khalifas, stacked end to end."
+                }, fg, 21.sp,
+            )
             Spacer(Modifier.height(20.dp))
-            if (towers >= 1) Towers(minOf(ceil(towers).toInt(), 24), fg)
+            if (towers >= 1) Towers(minOf(n, 24), fg)
         }
     }
 

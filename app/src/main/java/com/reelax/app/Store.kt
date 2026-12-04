@@ -57,6 +57,20 @@ object Store {
         if (::app.isInitialized) return
         app = ctx.applicationContext
         root = Vault.read(app)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()
+        migrate()
+    }
+
+    /**
+     * 0.3 had no onboarding, so anyone updating from it has no "onboarded" flag. They already
+     * set Reelax up, so don't walk them through it again (its line step skips the next-day wait).
+     * "v" marks data written by 0.4 or later.
+     */
+    private fun migrate() {
+        if (root.has("v")) return
+        val existing = root.length() > 0
+        if (existing && !cfg.has("onboarded")) cfg.put("onboarded", true)
+        root.put("v", 4)
+        if (existing) changed()
     }
 
     // ------------------------------------------------------------ persistence
@@ -75,7 +89,7 @@ object Store {
 
     @Synchronized
     fun wipeEverything() {
-        root = JSONObject()
+        root = JSONObject().put("v", 4) // a fresh start, not data from before onboarding existed
         Vault.wipe(app)
         diagnostics.clear()
     }
@@ -287,9 +301,13 @@ object Store {
         changed()
     }
 
-    /** First-run only: set the line directly, with no wait. */
+    /**
+     * First-run only: set the line directly, with no wait. Once there is history from an
+     * earlier day this follows [setLimit], so raising the line still waits until tomorrow.
+     */
     @Synchronized
     fun setLimitNow(v: Int) {
+        if (allDays().any { it < today() }) { setLimit(v); return }
         cfg.put("limit", v); cfg.remove("nextLimit"); cfg.remove("nextFrom"); changed()
     }
 
@@ -338,6 +356,10 @@ object Store {
     /** Finished the welcome and permission flow. */
     fun onboarded() = bool("onboarded", false)
     fun setOnboarded(v: Boolean) = put("onboarded", v)
+
+    /** The day the cold-start intro last played, so it plays once a day rather than every launch. */
+    fun introDay() = cfg.optString("introDay", "")
+    fun setIntroDay(v: String) = put("introDay", v)
 
     /** Wrapped weeks already opened, so the Today card can say when a new one is waiting. */
     fun wrappedSeen() = cfg.optString("wrappedSeen", "")

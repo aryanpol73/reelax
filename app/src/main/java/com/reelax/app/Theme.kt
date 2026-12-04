@@ -12,12 +12,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -62,10 +57,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -80,7 +77,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
@@ -101,6 +98,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import java.time.LocalDate
 import kotlin.math.PI
 import kotlin.math.cos
@@ -127,13 +125,15 @@ val Nocturne = Palette(
     plum = Color(0xFF8C6CC8), saffron = Color(0xFFE7A04F), garnet = Color(0xFFD0586A), jade = Color(0xFF7DBB9A),
 )
 
+// Text colours are set for WCAG AA (4.5:1) on every surface they sit on: faint on cards,
+// gold and jade on the darkest (high) cards, saffron on its own tinted banner.
 val Ivoire = Palette(
     dark = false,
     bg = Color(0xFFF8F4EC), surface = Color(0xFFFFFFFF), raised = Color(0xFFF1EBE0), high = Color(0xFFE6DDCF),
     line = Color(0xFF8A6A2A).copy(alpha = 0.20f),
-    gold = Color(0xFF8A6A2A), goldBright = Color(0xFFB8924A), onGold = Color(0xFFFFFFFF),
-    ink = Color(0xFF1A1420), muted = Color(0xFF5E5560), faint = Color(0xFF8B8290),
-    plum = Color(0xFF6A4AA8), saffron = Color(0xFFA8641C), garnet = Color(0xFFA93A4C), jade = Color(0xFF2F7A57),
+    gold = Color(0xFF785C25), goldBright = Color(0xFFB8924A), onGold = Color(0xFFFFFFFF),
+    ink = Color(0xFF1A1420), muted = Color(0xFF5E5560), faint = Color(0xFF6F6772),
+    plum = Color(0xFF6A4AA8), saffron = Color(0xFF8F5518), garnet = Color(0xFFA93A4C), jade = Color(0xFF2A6D4D),
 )
 
 /** The live palette. Backed by snapshot state, so switching theme recomposes everything. */
@@ -363,15 +363,22 @@ fun TextLink(label: String, modifier: Modifier = Modifier, color: Color = C.Mute
     }
 }
 
+/** [jewel] puts the small gold diamond before the label. It's drawn, since neither font has a ◆. */
 @Composable
-fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
+fun Chip(label: String, selected: Boolean, jewel: Boolean = false, onClick: () -> Unit) {
     val bg by animateColorAsState(if (selected) C.GoldSoft else Color.Transparent, tween(160), label = "chip")
+    val fg = if (selected) C.Gold else C.Muted
     Box(
         Modifier.defaultMinSize(minHeight = 40.dp).clip(Pill).background(bg)
             .border(1.dp, if (selected) C.Gold else C.Line, Pill)
             .pressable(onClick = onClick).padding(horizontal = 14.dp, vertical = 9.dp),
         contentAlignment = Alignment.Center,
-    ) { Text(label, style = TextStyle(fontFamily = Manrope, color = if (selected) C.Gold else C.Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)) }
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (jewel) Box(Modifier.padding(start = 1.dp, end = 7.dp).size(5.dp).graphicsLayer { rotationZ = 45f }.background(fg))
+            Text(label, style = TextStyle(fontFamily = Manrope, color = fg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold))
+        }
+    }
 }
 
 /** Round 48dp icon button with a hairline edge. */
@@ -502,10 +509,24 @@ fun Ring(progress: Float, color: Color, size: Dp, stroke: Dp = 12.dp, content: @
 @Composable
 fun Guilloche(modifier: Modifier = Modifier, color: Color = C.Gold, rings: Int = 26, centerY: Float = 0.62f, speed: Float = 1f) {
     val reduce = LocalReduceMotion.current
-    val turn = if (reduce || speed == 0f) null else rememberInfiniteTransition(label = "guil").animateFloat(
-        0f, 360f, infiniteRepeatable(tween((240_000 / speed).toInt(), easing = LinearEasing), RepeatMode.Restart), label = "turn",
-    )
-    Box(modifier.drawWithCache {
+    var angle by remember { mutableFloatStateOf(0f) }
+    if (!reduce && speed != 0f) LaunchedEffect(speed) {
+        // One turn takes four minutes (about 1.5° a second), too slow to need every frame.
+        // Step it about ten times a second, well under a pixel each time, and rotate the drawn
+        // layer rather than redrawing all the rings, so the engraving costs almost nothing.
+        val period = (240_000 / speed).toLong()
+        val step = (100 / speed).toLong().coerceIn(33L, 100L)
+        val start = withFrameMillis { it }
+        while (true) {
+            val now = withFrameMillis { it } // waits while the app is in the background
+            angle = ((now - start) % period) / period.toFloat() * 360f
+            delay(step)
+        }
+    }
+    Box(modifier.graphicsLayer {
+        rotationZ = angle
+        transformOrigin = TransformOrigin(0.5f, centerY)
+    }.drawWithCache {
         val cx = size.width / 2; val cy = size.height * centerY
         val base = size.minDimension * 0.12f
         val step = size.maxDimension * 0.022f
@@ -523,10 +544,8 @@ fun Guilloche(modifier: Modifier = Modifier, color: Color = C.Gold, rings: Int =
             }
         }
         onDrawBehind {
-            rotate(turn?.value ?: 0f, Offset(cx, cy)) {
-                paths.forEachIndexed { i, p ->
-                    drawPath(p, color.copy(alpha = (0.16f - i * 0.004f).coerceAtLeast(0.03f)), style = Stroke(0.6.dp.toPx()))
-                }
+            paths.forEachIndexed { i, p ->
+                drawPath(p, color.copy(alpha = (0.16f - i * 0.004f).coerceAtLeast(0.03f)), style = Stroke(0.6.dp.toPx()))
             }
         }
     })

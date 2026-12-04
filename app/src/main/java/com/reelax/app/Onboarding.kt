@@ -352,7 +352,15 @@ private fun StepSeal(n: Int, done: Boolean) {
             .then(if (done) Modifier.background(C.Jade) else Modifier.border(1.5.dp, C.Gold, CircleShape)),
         contentAlignment = Alignment.Center,
     ) {
-        Text(if (done) "✓" else "$n", style = TextStyle(fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = if (done) C.Ink else C.Gold))
+        if (done) {
+            // Drawn rather than typed: neither font has a ✓, so it would fall back to the system font.
+            val ink = C.Ink
+            Canvas(Modifier.size(14.dp)) {
+                val s = size.minDimension
+                drawPath(Path().apply { moveTo(s * 0.14f, s * 0.54f); lineTo(s * 0.4f, s * 0.78f); lineTo(s * 0.88f, s * 0.24f) }, ink,
+                    style = Stroke(2.dp.toPx(), cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+            }
+        } else Text("$n", style = TextStyle(fontFamily = Manrope, fontWeight = FontWeight.Bold, fontSize = 14.sp, color = C.Gold))
     }
 }
 
