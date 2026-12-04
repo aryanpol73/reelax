@@ -75,7 +75,7 @@ fun SettingsScreen(tick: Int) {
                 RollingText("$limit", numeral(40.sp))
                 Body("  reels a day", C.Muted, 14.sp)
             }
-            RoyalSlider(limit.toFloat(), { val v = (it / 5).roundToInt() * 5; if (v != limit) { h.tick(); limit = v } }, valueRange = 5f..200f,
+            RoyalSlider(limit.toFloat(), { val v = (it / 5).roundToInt() * 5; if (v != limit) { h.tick(); limit = v } }, valueRange = 0f..1000f,
                 onValueChangeFinished = { Store.setLimit(limit) })
             val pending = Store.pendingLimit()
             Body(

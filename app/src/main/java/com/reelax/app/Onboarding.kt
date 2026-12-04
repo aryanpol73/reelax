@@ -374,7 +374,7 @@ private fun LineStep() {
     Display("Set your line.", 34.sp)
     Body("How many reels a day feels right? You can change it any time. Lowering it works at once; raising it waits until tomorrow.", C.Muted, 15.sp)
     Box(Modifier.fillMaxWidth().height(260.dp), contentAlignment = Alignment.Center) {
-        Dial(limit / 200f, C.Gold, 220.dp) {
+        Dial(limit / 1000f, C.Gold, 220.dp) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 RollingText("$limit", numeral(72.sp))
                 Body("reels a day", C.Muted, 13.sp)
@@ -384,7 +384,7 @@ private fun LineStep() {
     RoyalSlider(limit.toFloat(), {
         val v = (it / 5).roundToInt() * 5
         if (v != limit) { h.tick(); limit = v }
-    }, valueRange = 5f..200f, onValueChangeFinished = { Store.setLimitNow(limit) })
+    }, valueRange = 0f..1000f, onValueChangeFinished = { Store.setLimitNow(limit) })
     Body(
         when {
             limit <= 20 -> "Ambitious. The pause will come early."
