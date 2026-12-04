@@ -29,6 +29,60 @@ object Stats {
         return "That's %.1f %s.".format(m / h, name)
     }
 
+    /** Odometer reading split into digits and a unit: "1.84" to "km", or "640" to "m". */
+    fun odometer(m: Double): Pair<String, String> =
+        if (m >= 1000) "%.2f".format(Locale.US, m / 1000) to "km" else "%.0f".format(Locale.US, m) to "m"
+
+    /** A short comparison; [i] cycles through the landmarks that make sense at this distance. */
+    fun compareShort(m: Double, i: Int): String {
+        if (m < 1) return "not a metre yet"
+        val opts = LANDMARKS.filter { m >= it.second * 0.5 }.ifEmpty { listOf(LANDMARKS.last()) }
+        val (name, h) = opts[Math.floorMod(i, opts.size)]
+        return "about %.1f %s".format(m / h, name)
+    }
+
+    /** Total reels in the week ending [weeksAgo] weeks before today (0 = the last 7 days). */
+    fun weekReels(weeksAgo: Int): Int {
+        val end = LocalDate.now().minusDays(7L * weeksAgo)
+        return (0..6).sumOf { Store.reels(end.minusDays(it.toLong()).toString()) }
+    }
+
+    fun weekByApp(weeksAgo: Int): Map<String, Int> {
+        val end = LocalDate.now().minusDays(7L * weeksAgo)
+        val out = mutableMapOf<String, Int>()
+        (0..6).forEach { i -> Store.reelsByApp(end.minusDays(i.toLong()).toString()).forEach { (k, v) -> out[k] = (out[k] ?: 0) + v } }
+        return out
+    }
+
+    /** Reels by weekday (0 = Monday) and hour over the last [days] days. */
+    fun heatmap(days: Int = 28): Array<IntArray> {
+        val out = Array(7) { IntArray(24) }
+        val today = LocalDate.now()
+        (0 until days).forEach { i ->
+            val d = today.minusDays(i.toLong())
+            val h = Store.reelsByHour(d.toString())
+            val row = out[d.dayOfWeek.value - 1]
+            for (k in 0..23) row[k] += h[k]
+        }
+        return out
+    }
+
+    /** The busiest hour over the last [days] days, or null with no hourly data. */
+    fun peakHour(days: Int = 7): Int? {
+        val sums = IntArray(24)
+        heatmap(days).forEach { row -> for (k in 0..23) sums[k] += row[k] }
+        val best = sums.indices.maxBy { sums[it] }
+        return best.takeIf { sums[it] > 0 }
+    }
+
+    fun hourLabel(h: Int): String = "%02d:00".format(h)
+
+    /** Reels per app on [date]'s day for the last [n] days, oldest first. */
+    fun appHistory(pkg: String, n: Int): List<Pair<LocalDate, Int>> {
+        val today = LocalDate.now()
+        return (n - 1 downTo 0).map { today.minusDays(it.toLong()) }.map { it to (Store.reelsByApp(it.toString())[pkg] ?: 0) }
+    }
+
     fun formatTime(secs: Long): String {
         val h = secs / 3600
         val min = (secs % 3600) / 60
@@ -98,6 +152,6 @@ object Stats {
         w.topApp?.let { appendLine("🏆 Top feed: $it") }
         appendLine("🎯 Goals completed to earn reels: ${w.goalsDone}")
         appendLine("✅ Days under my limit: ${w.daysUnderLimit}/7 · streak ${w.streak}")
-        append("Reelax. You've scrolled enough.")
+        append("Reelax. Time, well kept.")
     }
 }

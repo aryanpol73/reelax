@@ -13,6 +13,9 @@ An Android app that counts the reels you scroll and helps you stop.
 
 All data stays on the phone.
 
+## Design
+Reelax is styled like a fine watch for your attention: the Nocturne dark theme (obsidian plum, champagne gold, ivory) with an Ivoire light theme, Bodoni Moda numerals and Manrope text. The UI shifts gold → saffron → garnet as you near and pass your line. Tokens, motion and components live in `Theme.kt`. Fonts are bundled under the SIL Open Font License.
+
 ## Install
 1. Download `Reelax.apk` from the [latest release](../../releases/tag/latest).
 2. Open it on your phone and allow installing from that app when asked.

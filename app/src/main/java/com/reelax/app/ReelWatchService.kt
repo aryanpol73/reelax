@@ -189,18 +189,24 @@ class ReelWatchService : AccessibilityService() {
             lockNow(bedtime = false)
         } else if (!overlays.blockIsLock) {
             val seconds = min(1 shl min(over - 1, 6), 60) // 1s, 2s, 4s… capped at a minute
-            overlays.showFriction(used, over, seconds, onLeave = ::closeApp)
+            val next = min(1 shl min(over, 6), 60)
+            overlays.showFriction(appName(), used, Store.allowance(), over, seconds, next, onLeave = ::closeApp)
         }
     }
 
     private fun lockNow(bedtime: Boolean) {
         val used = Store.reels()
         val (title, body) = if (bedtime) {
-            "Bedtime" to "Reels rest from ${Store.bedFrom()}:00 to ${Store.bedTo()}:00. So should you."
+            "The gate is closed for tonight." to "Reels rest from ${Store.bedFrom()}:00 to ${Store.bedTo()}:00. You set this, and it's a good one."
         } else {
-            "You've reached today's limit" to "Finish a goal (LeetCode, GitHub, a focus session or your own) to earn more reels."
+            "The gate is closed." to "$used reels today. You set a strict line, and you've reached it. Earn more with a goal, or rest until tomorrow."
         }
-        overlays.showLock(title, body, used, onEarn = {
+        val reopens = if (bedtime) {
+            val now = java.time.LocalDateTime.now()
+            val at = now.toLocalDate().atTime(Store.bedTo(), 0)
+            if (at.isAfter(now)) at else at.plusDays(1)
+        } else java.time.LocalDate.now().plusDays(1).atStartOfDay()
+        overlays.showLock(appName(), title, body, reopens, onEarn = {
             startActivity(
                 Intent(this, MainActivity::class.java)
                     .putExtra(MainActivity.EXTRA_TAB, MainActivity.TAB_GOALS)
@@ -209,6 +215,12 @@ class ReelWatchService : AccessibilityService() {
             overlays.removeBlock()
             inReels = false
         }, onLeave = ::closeApp)
+    }
+
+    private fun appName(): String = when (fgPkg) {
+        "com.google.android.youtube" -> "YouTube"
+        null -> "the app"
+        else -> Store.APPS[fgPkg] ?: "the app"
     }
 
     private fun closeApp() {

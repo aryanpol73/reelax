@@ -1,18 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The Reelax mark: an open gold ring paused around the camera dot. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
     <path
-        android:pathData="M65,34.95 A22,22 0 1,1 43,34.95"
+        android:pathData="M36,80 L36,50 A18,18 0 0,1 72,50 L72,80"
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="4.6"
+        android:strokeWidth="2.2"
+        android:fillColor="#00000000" />
+    <path
+        android:pathData="M58.5,41.2 A14,14 0 1,1 49.5,41.2"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="4.4"
         android:strokeLineCap="round"
         android:fillColor="#00000000" />
-    <path android:fillColor="#FFFFFF"
-        android:pathData="M54,29.2m-3,0a3,3 0 1,1 6,0a3,3 0 1,1 -6,0" />
-    <path android:fillColor="#FFFFFF"
-        android:pathData="M47.6,46.5h3.6a1.8,1.8 0 0,1 1.8,1.8v14.4a1.8,1.8 0 0,1 -1.8,1.8h-3.6a1.8,1.8 0 0,1 -1.8,-1.8v-14.4a1.8,1.8 0 0,1 1.8,-1.8z" />
-    <path android:fillColor="#FFFFFF"
-        android:pathData="M56.8,46.5h3.6a1.8,1.8 0 0,1 1.8,1.8v14.4a1.8,1.8 0 0,1 -1.8,1.8h-3.6a1.8,1.8 0 0,1 -1.8,-1.8v-14.4a1.8,1.8 0 0,1 1.8,-1.8z" />
 </vector>

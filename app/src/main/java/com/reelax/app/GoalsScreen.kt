@@ -2,6 +2,7 @@ package com.reelax.app
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,6 +17,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
@@ -50,8 +53,8 @@ fun GoalsScreen(tick: Int) {
 
     Reveal(0) {
         Column {
-            Eyebrow("Reels are earned, not given")
-            Display("Earn reels", 34.sp)
+            Eyebrow("The reel tax")
+            Display("Earn more reels", 34.sp)
         }
     }
     Reveal(1) {
@@ -135,24 +138,81 @@ private fun GoalCard(goal: Goal) {
     }
 }
 
+/** The reel-tax moment: open the site, then check, with a proper success and a kind retry. */
 @Composable
 private fun VerifyAction(goal: Goal) {
     val scope = rememberCoroutineScope()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val h = rememberHaptics()
     var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
-    GoldButton(if (busy) "Checking…" else "I did it — verify", enabled = !busy) {
-        busy = true
-        scope.launch {
-            val out = withContext(Dispatchers.IO) { Verifier.verifyAndGrant(goal) }
-            status = when (out) {
-                is Verifier.Outcome.Earned -> "${out.details.joinToString()} → +${out.reels} reels" to true
-                is Verifier.Outcome.Nothing -> out.message to false
-                is Verifier.Outcome.Failed -> out.message to false
+    var result by remember { mutableStateOf<Verifier.Outcome?>(null) }
+    var cooldown by remember { mutableIntStateOf(0) }
+    androidx.compose.runtime.LaunchedEffect(cooldown) { if (cooldown > 0) { kotlinx.coroutines.delay(1000); cooldown-- } }
+
+    when (val r = result) {
+        is Verifier.Outcome.Earned -> {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Seal(earned = true, progress = 1f, size = 52.dp)
+                Spacer(Modifier.width(14.dp))
+                Column {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text("+", style = numeral(30.sp, C.Gold))
+                        RollingNumber(r.reels, numeral(40.sp, C.Gold))
+                    }
+                    Body("Reels earned. Fair and square.", C.Ivory, 14.sp)
+                }
             }
-            busy = false
+            Body(r.details.joinToString(" · "), C.Muted, 13.sp)
+            return
+        }
+        else -> {}
+    }
+
+    if (busy) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Orbit()
+            Spacer(Modifier.width(12.dp))
+            Body("Checking your ${goal.type.label}…", C.Ivory, 14.sp)
+        }
+        return
+    }
+
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        GoldButton(if (cooldown > 0) "Check again in ${cooldown}s" else if (result == null) "I did it, check" else "Check again", enabled = cooldown == 0) {
+            busy = true
+            scope.launch {
+                val out = withContext(Dispatchers.IO) { Verifier.verifyAndGrant(goal) }
+                busy = false
+                result = out
+                if (out is Verifier.Outcome.Earned) h.confirm() else { h.reject(); cooldown = 30 }
+            }
+        }
+        val site = if (goal.type == GoalType.LEETCODE) "https://leetcode.com/problemset/" else "https://github.com/" + goal.param
+        GhostButton(if (goal.type == GoalType.LEETCODE) "Open LeetCode" else "Open GitHub") {
+            ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(site)))
         }
     }
-    status?.let { (msg, good) -> Body(msg, if (good) C.Jade else C.Amber, 13.sp) }
+    when (val r = result) {
+        is Verifier.Outcome.Nothing -> Body(r.message + " Sites can take a minute to update.", C.Amber, 13.sp)
+        is Verifier.Outcome.Failed -> Body(r.message, C.Amber, 13.sp)
+        else -> {}
+    }
+}
+
+/** A gold point circling: the checking state. */
+@Composable
+private fun Orbit() {
+    val reduce = LocalReduceMotion.current
+    val t = if (reduce) null else androidx.compose.animation.core.rememberInfiniteTransition(label = "orbit").animateFloat(
+        initialValue = 0f, targetValue = 360f, animationSpec = androidx.compose.animation.core.infiniteRepeatable<Float>(tween(1200, easing = LinearEasing)), label = "a",
+    )
+    val gold = C.Gold; val track = C.High
+    androidx.compose.foundation.Canvas(Modifier.size(28.dp)) {
+        val r = size.minDimension / 2 - 4.dp.toPx()
+        drawCircle(track, r, center, style = androidx.compose.ui.graphics.drawscope.Stroke(2.dp.toPx()))
+        val a = Math.toRadians((t?.value ?: 0f) - 90.0)
+        drawCircle(gold, 4.dp.toPx(), androidx.compose.ui.geometry.Offset((center.x + r * kotlin.math.cos(a)).toFloat(), (center.y + r * kotlin.math.sin(a)).toFloat()))
+    }
 }
 
 @Composable
@@ -248,9 +308,9 @@ private fun AddGoal(initial: GoalType, onDone: () -> Unit) {
             GoalType.CUSTOM -> Body("Custom goals use a three-second hold to confirm. Be honest with yourself.", C.Faint, 13.sp)
         }
         Body("Reward: +$reward reels", C.Ivory)
-        Slider(reward.toFloat(), { reward = it.roundToInt() }, valueRange = 1f..30f, colors = royalSlider())
+        RoyalSlider(reward.toFloat(), { reward = it.roundToInt() }, valueRange = 1f..30f)
         Body("Can be earned up to $max× a day", C.Ivory)
-        Slider(max.toFloat(), { max = it.roundToInt() }, valueRange = 1f..5f, steps = 3, colors = royalSlider())
+        RoyalSlider(max.toFloat(), { max = it.roundToInt() }, valueRange = 1f..5f, steps = 3)
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             GoldButton("Add goal", enabled = type == GoalType.CUSTOM || param.isNotBlank()) {
                 Store.addGoal(type, title.ifBlank { defaultTitle(type) }, param, reward, max)

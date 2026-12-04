@@ -11,8 +11,8 @@ android {
         applicationId = "com.reelax.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
     }
 
     // One permanent release key (kept in GitHub secrets) so every update installs over the last.
@@ -50,4 +50,5 @@ dependencies {
     implementation(libs.compose.tooling.preview)
     implementation(libs.androidx.biometric)
     implementation(libs.androidx.fragment)
+    implementation(libs.androidx.splashscreen)
 }

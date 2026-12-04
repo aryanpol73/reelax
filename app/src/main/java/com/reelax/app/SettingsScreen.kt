@@ -1,6 +1,7 @@
 package com.reelax.app
 
 import android.app.Activity
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,6 +28,7 @@ import kotlin.math.roundToInt
 fun SettingsScreen(tick: Int) {
     val ctx = LocalContext.current
     val auth = LocalAuth.current
+    val h = rememberHaptics()
     var limit by remember { mutableIntStateOf(Store.pendingLimit() ?: Store.limit()) }
     var friction by remember { mutableStateOf(Store.friction()) }
     var lockAfter by remember { mutableIntStateOf(Store.lockAfter()) }
@@ -41,13 +43,39 @@ fun SettingsScreen(tick: Int) {
     var confirmWipe by remember { mutableStateOf(false) }
     var showDiag by remember { mutableStateOf(false) }
 
-    Reveal(0) { Column { Eyebrow("Make the rules"); Display("Settings", 34.sp) } }
+    var theme by remember { mutableStateOf(Store.theme()) }
+    var reduce by remember { mutableStateOf(Store.reduceMotion()) }
+    var haptics by remember { mutableStateOf(Store.haptics()) }
+
+    Reveal(0) { Display("Settings", 34.sp) }
 
     Reveal(1) {
         RCard {
-            Eyebrow("Daily limit")
-            Display("$limit reels", 28.sp)
-            Slider(limit.toFloat(), { limit = (it / 5).roundToInt() * 5 }, valueRange = 5f..200f, colors = royalSlider(),
+            Eyebrow("Appearance")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("dark" to "Nocturne", "light" to "Ivoire", "system" to "Match phone").forEach { (k, label) ->
+                    Chip(label, theme == k) {
+                        if (theme != k) { theme = k; Store.setTheme(k); Store.flush(); (ctx as? Activity)?.recreate() }
+                    }
+                }
+            }
+            Toggle("Reduce motion", "Crossfades instead of movement. Numbers appear without rolling.", reduce) { on ->
+                reduce = on; Store.setReduceMotion(on); Store.flush(); (ctx as? Activity)?.recreate()
+            }
+            Toggle("Haptics", "Small taps of feedback on sliders, saves and unlocks.", haptics) { on ->
+                haptics = on; Store.setHaptics(on)
+            }
+        }
+    }
+
+    Reveal(1) {
+        RCard {
+            Eyebrow("Your daily line")
+            Row(verticalAlignment = Alignment.Bottom) {
+                RollingText("$limit", numeral(40.sp))
+                Body("  reels a day", C.Muted, 14.sp)
+            }
+            RoyalSlider(limit.toFloat(), { val v = (it / 5).roundToInt() * 5; if (v != limit) { h.tick(); limit = v } }, valueRange = 5f..200f,
                 onValueChangeFinished = { Store.setLimit(limit) })
             val pending = Store.pendingLimit()
             Body(
@@ -66,7 +94,7 @@ fun SettingsScreen(tick: Int) {
             }
             if (friction) {
                 Body(if (lockAfter == 0) "Hard lock right at the limit" else "Hard lock after $lockAfter extra reels", C.Ivory)
-                Slider(lockAfter.toFloat(), { lockAfter = it.roundToInt() }, valueRange = 0f..30f, colors = royalSlider(),
+                RoyalSlider(lockAfter.toFloat(), { lockAfter = it.roundToInt() }, valueRange = 0f..30f,
                     onValueChangeFinished = { Store.setLockAfter(lockAfter) })
             } else Body("Friction off: reels lock the moment you hit the limit.", C.Faint, 13.sp)
         }
@@ -79,10 +107,10 @@ fun SettingsScreen(tick: Int) {
             }
             if (bed) {
                 Body("From ${bedFrom}:00", C.Ivory)
-                Slider(bedFrom.toFloat(), { bedFrom = it.roundToInt() }, valueRange = 18f..23f, steps = 4, colors = royalSlider(),
+                RoyalSlider(bedFrom.toFloat(), { bedFrom = it.roundToInt() }, valueRange = 18f..23f, steps = 4,
                     onValueChangeFinished = { Store.setBedFrom(bedFrom) })
                 Body("Until ${bedTo}:00", C.Ivory)
-                Slider(bedTo.toFloat(), { bedTo = it.roundToInt() }, valueRange = 4f..10f, steps = 5, colors = royalSlider(),
+                RoyalSlider(bedTo.toFloat(), { bedTo = it.roundToInt() }, valueRange = 4f..10f, steps = 5,
                     onValueChangeFinished = { Store.setBedTo(bedTo) })
             }
         }
@@ -149,13 +177,13 @@ fun SettingsScreen(tick: Int) {
         }
     }
 
-    Reveal(8) { Body("Reelax 0.3 · You've scrolled enough.", C.Faint, 12.sp, center = true, modifier = Modifier.fillMaxWidth()) }
+    Reveal(8) { Body("Reelax 0.4 · Time, well kept.", C.Faint, 12.sp, center = true, modifier = Modifier.fillMaxWidth()) }
 
     if (confirmWipe) {
         AlertDialog(
             onDismissRequest = { confirmWipe = false },
-            containerColor = C.Card,
-            title = { Text("Erase everything?", color = C.Ivory) },
+            containerColor = C.Raised,
+            title = { Display("Erase everything?", 24.sp) },
             text = { Text("All counts, goals, history and settings are deleted from this phone and the encryption key is destroyed. This can't be undone.", color = C.Muted) },
             confirmButton = {
                 GhostButton("Erase", color = C.Ruby) {

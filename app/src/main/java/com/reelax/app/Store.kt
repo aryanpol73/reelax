@@ -97,8 +97,13 @@ object Store {
 
     @Synchronized
     fun addReel(pkg: String) {
-        val r = obj(day(today()), "r")
+        val d = day(today())
+        val r = obj(d, "r")
         r.put(pkg, r.optInt(pkg) + 1)
+        // Reels per hour of the day, for the peak-hours heatmap.
+        val h = obj(d, "h")
+        val hour = java.time.LocalTime.now().hour.toString()
+        h.put(hour, h.optInt(hour) + 1)
         changed()
     }
 
@@ -116,6 +121,22 @@ object Store {
     }
 
     fun reels(date: String = today()): Int = reelsByApp(date).values.sum()
+
+    /** Reels per hour (0..23) on [date]. Days recorded before 0.4 have no hourly data. */
+    @Synchronized
+    fun reelsByHour(date: String = today()): IntArray {
+        val out = IntArray(24)
+        val h = peekDay(date)?.optJSONObject("h") ?: return out
+        h.keys().forEach { k -> k.toIntOrNull()?.takeIf { it in 0..23 }?.let { out[it] = h.optInt(k) } }
+        return out
+    }
+
+    /** Every day with any record, oldest first. */
+    @Synchronized
+    fun allDays(): List<String> = root.optJSONObject("days")?.keys()?.asSequence()?.sorted()?.toList().orEmpty()
+
+    @Synchronized
+    fun seconds(date: String, pkg: String): Long = peekDay(date)?.optJSONObject("s")?.optLong(pkg) ?: 0
 
     @Synchronized
     fun seconds(date: String = today()): Long {
@@ -266,6 +287,12 @@ object Store {
         changed()
     }
 
+    /** First-run only: set the line directly, with no wait. */
+    @Synchronized
+    fun setLimitNow(v: Int) {
+        cfg.put("limit", v); cfg.remove("nextLimit"); cfg.remove("nextFrom"); changed()
+    }
+
     fun friction() = bool("friction", true)
     fun setFriction(v: Boolean) = put("friction", v)
 
@@ -297,6 +324,24 @@ object Store {
         val from = bedFrom(); val to = bedTo()
         return if (from <= to) hour in from until to else hour >= from || hour < to
     }
+
+    /** "system", "dark" (Nocturne) or "light" (Ivoire). */
+    fun theme(): String = cfg.optString("theme", "dark")
+    fun setTheme(v: String) = put("theme", v)
+
+    fun reduceMotion() = bool("reduceMotion", false)
+    fun setReduceMotion(v: Boolean) = put("reduceMotion", v)
+
+    fun haptics() = bool("haptics", true)
+    fun setHaptics(v: Boolean) = put("haptics", v)
+
+    /** Finished the welcome and permission flow. */
+    fun onboarded() = bool("onboarded", false)
+    fun setOnboarded(v: Boolean) = put("onboarded", v)
+
+    /** Wrapped weeks already opened, so the Today card can say when a new one is waiting. */
+    fun wrappedSeen() = cfg.optString("wrappedSeen", "")
+    fun setWrappedSeen(v: String) = put("wrappedSeen", v)
 
     @Synchronized
     fun trackedApps(): Set<String> {
