@@ -1,0 +1,24 @@
+# ReelBrake
+
+An Android app that counts the reels you scroll and helps you stop.
+
+- **Reel counter:** Instagram Reels, YouTube Shorts, Facebook Reels, Snapchat Spotlight.
+- **Scroll odometer:** how far you scrolled, compared to landmarks.
+- **Growing friction:** past your daily limit, each reel waits longer (1s, 2s, 4s…).
+- **Hard lock:** after a set number of extra reels, reels are blocked.
+- **Reel tax:** solve a LeetCode problem today to unlock more reels.
+- **Brain-rot Wrapped:** a shareable summary of your week.
+
+All data stays on the phone.
+
+## Install
+1. Download `ReelBrake.apk` from the [latest release](../../releases/tag/latest).
+2. Open it on your phone and allow installing from that app when asked.
+3. Open ReelBrake and turn on its Accessibility service. If the toggle is greyed out:
+   App info → ⋮ → **Allow restricted settings**, then try again.
+
+Every push to `main` rebuilds the APK with GitHub Actions.
+
+## When counting stops working
+Apps rename their screens in updates. The view ids used to spot reels screens are in
+`app/src/main/java/com/reelbrake/app/ReelDetector.kt`.
