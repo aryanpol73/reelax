@@ -16,7 +16,7 @@ android {
     }
 
     // One permanent release key (kept in GitHub secrets) so every update installs over the last.
-    val keystorePath = System.getenv("REELAX_KEYSTORE")?.takeIf { java.io.File(it).length() > 0 }
+    val keystorePath = System.getenv("REELAX_KEYSTORE")?.takeIf { rootProject.file(it).length() > 0 }
     signingConfigs {
         if (keystorePath != null) create("release") {
             storeFile = file(keystorePath)
