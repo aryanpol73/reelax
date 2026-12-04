@@ -52,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -271,7 +272,21 @@ private fun Tabs(tab: Int, onTab: (Int) -> Unit, tick: Int) {
                 }
             }
         }
-        Box(Modifier.background(C.Card).navigationBarsPadding()) { BottomNav(tab, onTab) }
+        // The dock floats over the page; a short fade lets content dissolve beneath it.
+        val ink = C.Ink
+        Box(
+            Modifier
+                .drawBehind {
+                    val fade = 28.dp.toPx()
+                    drawRect(
+                        androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.Color.Transparent, ink), startY = -fade, endY = 0f),
+                        topLeft = androidx.compose.ui.geometry.Offset(0f, -fade), size = androidx.compose.ui.geometry.Size(size.width, fade),
+                    )
+                }
+                .background(ink)
+                .navigationBarsPadding()
+                .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 10.dp),
+        ) { BottomNav(tab, onTab) }
     }
 }
 

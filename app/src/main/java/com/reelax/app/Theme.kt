@@ -99,6 +99,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Spacer
 import java.time.LocalDate
 import kotlin.math.PI
 import kotlin.math.cos
@@ -702,33 +707,83 @@ fun NavGlyph(icon: NavIcon, color: Color, size: Dp = 22.dp) {
 
 val NAV_ITEMS = listOf(NavIcon.Today to "Today", NavIcon.Earn to "Earn", NavIcon.Insights to "Insights", NavIcon.Wrapped to "Wrapped")
 
-/** Four destinations. A small gold jewel slides to the active one on the velvet spring. */
+/**
+ * The dock: a floating capsule with a gold lozenge behind the active tab.
+ * The lozenge stretches as it travels (its leading edge runs ahead on a stiffer spring),
+ * icons lift and swell on the jewel spring, and every press squeezes with a light tick.
+ */
 @Composable
 fun BottomNav(selected: Int, onSelect: (Int) -> Unit) {
     val h = rememberHaptics()
-    BoxWithConstraints(Modifier.fillMaxWidth().background(C.Card)) {
-        val slot = maxWidth / NAV_ITEMS.size
-        val x by animateFloatAsState(selected.toFloat(), motion(Motion.velvet()), label = "jewel")
-        Box(Modifier.fillMaxWidth().height(1.dp).background(C.Line))
-        Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 10.dp)) {
+    val reduce = LocalReduceMotion.current
+    val n = NAV_ITEMS.size
+
+    // Two edges, two springs: the edge in the direction of travel is quick, the trailing one lags.
+    val left = remember { Animatable(selected.toFloat()) }
+    val right = remember { Animatable(selected.toFloat()) }
+    LaunchedEffect(selected) {
+        val t = selected.toFloat()
+        if (reduce) { left.snapTo(t); right.snapTo(t); return@LaunchedEffect }
+        val toRight = t > left.value
+        val fast = spring<Float>(dampingRatio = 0.78f, stiffness = 520f)
+        val slow = spring<Float>(dampingRatio = 0.9f, stiffness = 170f)
+        launch { left.animateTo(t, if (toRight) slow else fast) }
+        launch { right.animateTo(t, if (toRight) fast else slow) }
+    }
+
+    val gold = C.Gold
+    val dock = RoundedCornerShape(30.dp)
+    val edge = Brush.verticalGradient(listOf(C.Gold.copy(alpha = 0.34f), C.Gold.copy(alpha = 0.06f)))
+    BoxWithConstraints(
+        Modifier.fillMaxWidth().height(68.dp).clip(dock).background(C.Raised).border(1.dp, edge, dock),
+    ) {
+        val slot = maxWidth / n
+        val inset = 6.dp
+        // The gold lozenge behind the active tab.
+        Box(
+            Modifier
+                .offset(x = slot * left.value + inset)
+                .width(slot * (right.value - left.value + 1f) - inset * 2)
+                .fillMaxHeight()
+                .padding(vertical = inset)
+                .clip(Pill)
+                .background(gold.copy(alpha = 0.13f))
+                .border(1.dp, gold.copy(alpha = 0.38f), Pill),
+        )
+        Row(Modifier.fillMaxSize()) {
             NAV_ITEMS.forEachIndexed { i, (icon, label) ->
-                val on = i == selected
-                val tint by animateColorAsState(if (on) C.Gold else C.Faint, tween(160), label = "nav")
-                Column(
-                    Modifier.weight(1f).defaultMinSize(minHeight = 52.dp)
-                        .clickable(remember { MutableInteractionSource() }, null, onClickLabel = label) { if (!on) h.light(); onSelect(i) },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    NavGlyph(icon, tint)
-                    Text(label, style = TextStyle(fontFamily = Manrope, fontSize = 12.sp, color = tint, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium))
+                NavItem(icon, label, i == selected, Modifier.weight(1f)) {
+                    if (i != selected) { h.light(); onSelect(i) } else h.tick()
                 }
             }
         }
-        // The jewel: a 5dp diamond under the active label.
-        Box(
-            Modifier.offset(x = slot * x + slot / 2 - 3.dp, y = 2.dp).size(6.dp)
-                .graphicsLayer { rotationZ = 45f }.background(C.Gold),
+    }
+}
+
+@Composable
+private fun NavItem(icon: NavIcon, label: String, on: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val src = remember { MutableInteractionSource() }
+    val pressed by src.collectIsPressedAsState()
+    val reduce = LocalReduceMotion.current
+    val scale by animateFloatAsState(
+        when { reduce -> 1f; pressed -> 0.88f; on -> 1.08f; else -> 1f }, Motion.jewel(), label = "navScale",
+    )
+    val lift by animateFloatAsState(if (on && !reduce) -2f else 0f, Motion.jewel(), label = "navLift")
+    val tint by animateColorAsState(if (on) C.Gold else C.Faint, tween(220, easing = Motion.Standard), label = "navTint")
+    val text by animateColorAsState(if (on) C.Ivory else C.Faint, tween(220, easing = Motion.Standard), label = "navText")
+    Column(
+        modifier.fillMaxHeight()
+            .selectable(on, src, null, role = androidx.compose.ui.semantics.Role.Tab, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Box(Modifier.graphicsLayer { scaleX = scale; scaleY = scale; translationY = lift.dp.toPx() }) {
+            NavGlyph(icon, tint)
+        }
+        Spacer(Modifier.height(3.dp))
+        Text(
+            label,
+            style = TextStyle(fontFamily = Manrope, fontSize = 12.sp, color = text, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium),
         )
     }
 }
