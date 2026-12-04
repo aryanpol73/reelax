@@ -11,8 +11,8 @@ android {
         applicationId = "com.reelax.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.4.0"
+        versionCode = 5
+        versionName = "0.5.0"
     }
 
     // One permanent release key (kept in GitHub secrets) so every update installs over the last.

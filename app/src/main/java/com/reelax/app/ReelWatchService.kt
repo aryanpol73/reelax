@@ -28,18 +28,29 @@ class ReelWatchService : AccessibilityService() {
     private lateinit var wm: WindowManager
 
     private var fgPkg: String? = null     // tracked app in front, if any
-    private var inReels = false
+    private var inReels = false            // a reels feed is on screen right now (freshly verified)
     private var lastIndex = -1
     private var enteredAt = 0L
     private var lastIdCheck = 0L
     private var lastCountAt = 0L
     private var lastDiag = ""
 
+    /**
+     * The reel currently on screen. It is only counted once it has stayed on screen for
+     * [WATCH_MS], still inside a verified reels feed, with no keyboard open. Swiping past it
+     * sooner, opening DMs, typing or leaving the feed drops it without counting.
+     */
+    private var candidateSince = 0L
+    private var candidateCounted = true
+
     private val ticker = object : Runnable {
         override fun run() {
             val pkg = fgPkg
-            if (pkg != null && inReels) Store.addSeconds(pkg, 1)
-            if (pkg != null && inReels && Store.inBedtime() && !overlays.blockIsLock) lockNow(bedtime = true)
+            if (pkg != null && inReels) {
+                Store.addSeconds(pkg, 1)
+                checkCandidate()
+                if (Store.inBedtime() && !overlays.blockIsLock) lockNow(bedtime = true)
+            }
             refreshPill()
             handler.postDelayed(this, 1000)
         }
@@ -80,30 +91,33 @@ class ReelWatchService : AccessibilityService() {
             return
         }
         if (pkg != fgPkg) enterApp(pkg)
+        if (overlays.block != null) return // our full-screen overlay owns the window; don't re-read it
 
         val now = SystemClock.uptimeMillis()
-        val blocking = overlays.block != null // our full-screen overlay owns the window; don't re-read it
-
-        if (!blocking && (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || now - lastIdCheck > 1200)) {
+        // Re-verify the screen on every navigation and at least every 700 ms. No grace period:
+        // the moment the reels feed is gone (DMs, comments, profile, search) we stop.
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || now - lastIdCheck > 700) {
             lastIdCheck = now
-            val byId = ReelIds.match(rootInActiveWindow, pkg)
-            if (byId != null && !inReels) {
-                Store.note("${Store.APPS[pkg]}: reels screen (id $byId)")
-                enterReels(countFirst = true)
-            } else if (byId == null && inReels && now - lastCountAt > 4000 && now - enteredAt > 4000) {
-                // No id match and no recent pager swipes: probably back on the feed.
-                inReels = false
-                lastIndex = -1
-            }
+            val onReels = verifyReelsScreen(pkg)
+            if (onReels && !inReels) enterReels(now)
+            else if (!onReels && inReels) exitReels("left the reels feed")
         }
 
-        if (event.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED) onScroll(event, pkg, now)
+        if (inReels && event.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED) onScroll(event, pkg, now)
+    }
+
+    /** True only when the reels feed itself is on screen. */
+    private fun verifyReelsScreen(pkg: String): Boolean {
+        val root = rootInActiveWindow ?: return false
+        if (ReelIds.hasIds(pkg) && ReelIds.match(root, pkg, (screenSize().second * 0.75).toInt()) != null) return true
+        // Otherwise (unknown app, or ids renamed in an update): a strict full-screen pager whose
+        // one visible page fills the screen. Chats, feeds and comment lists never look like this.
+        return ReelShape.isFullScreenPager(root, screenSize())
     }
 
     private fun enterApp(pkg: String) {
         fgPkg = pkg
-        inReels = false
-        lastIndex = -1
+        exitReels(null)
         Store.breakFocus() // opening a reels app ends any running focus session
         Store.note("Opened ${Store.APPS[pkg]}")
         refreshPill()
@@ -111,56 +125,73 @@ class ReelWatchService : AccessibilityService() {
 
     private fun leaveApp() {
         fgPkg = null
-        inReels = false
-        lastIndex = -1
+        exitReels(null)
         overlays.removeBlock()
         overlays.hidePill()
         Store.flush()
     }
 
-    private fun enterReels(countFirst: Boolean) {
+    private fun enterReels(now: Long) {
         inReels = true
-        enteredAt = SystemClock.uptimeMillis()
+        enteredAt = now
         lastIndex = -1
+        Store.note("${Store.APPS[fgPkg]}: reels feed open")
         if (Store.inBedtime()) { lockNow(bedtime = true); return }
-        if (countFirst) countReel()
-        else if (Store.reels() > Store.allowance()) enforce()
+        if (Store.reels() > Store.allowance()) enforce()
+        startCandidate(now) // the reel showing when the feed opens
     }
+
+    private fun exitReels(reason: String?) {
+        if (inReels && reason != null) Store.note("${Store.APPS[fgPkg]}: $reason")
+        inReels = false
+        lastIndex = -1
+        candidateCounted = true // whatever was on screen is dropped, not counted
+    }
+
+    private fun startCandidate(now: Long) {
+        candidateSince = now
+        candidateCounted = false
+    }
+
+    /** Counts the current reel once it has been watched for 7 seconds. */
+    private fun checkCandidate() {
+        if (candidateCounted || !inReels) return
+        val now = SystemClock.uptimeMillis()
+        if (now - candidateSince < WATCH_MS) return
+        if (keyboardOpen()) { candidateSince = now; return } // typing a comment isn't watching
+        val pkg = fgPkg ?: return
+        if (!verifyReelsScreen(pkg)) { exitReels("left the reels feed"); return }
+        candidateCounted = true
+        countReel()
+    }
+
+    private fun keyboardOpen(): Boolean = runCatching {
+        windows.any { it.type == android.view.accessibility.AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+    }.getOrDefault(false)
 
     private fun onScroll(event: AccessibilityEvent, pkg: String, now: Long) {
         val src: AccessibilityNodeInfo? = event.source
         val r = Rect()
         src?.getBoundsInScreen(r)
         val (sw, sh) = screenSize()
-        val big = r.height() >= sh * 0.6 && r.width() >= sw * 0.85
+        // The reels pager fills the screen. Comment sheets, DMs and lists don't.
+        val big = r.height() >= sh * 0.85 && r.width() >= sw * 0.9
         val from = event.fromIndex
         val to = event.toIndex
-        val single = from >= 0 && (to == from || to < 0)
-        val srcId = src?.viewIdResourceName?.lowercase().orEmpty()
-        // Long-form players and watch pages are never reels, even when they fill the screen.
-        val longForm = LONG_FORM.any { srcId.contains(it) } && SHORT_FORM.none { srcId.contains(it) }
-        // YouTube mixes Shorts and long videos in one app, so there we trust only its Shorts ids.
-        val shapeAllowed = pkg !in ID_ONLY_APPS
-        val pager = big && single && !longForm && shapeAllowed
+        val settledOnOne = from >= 0 && (to == from || to < 0)
+        val swiped = big && if (from >= 0) settledOnOne && from != lastIndex else now - lastCountAt > 1200
 
-        diag(pkg, src, from, to, event.itemCount, r.height() * 100 / maxOf(sh, 1), pager)
+        diag(pkg, src, from, to, event.itemCount, r.height() * 100 / maxOf(sh, 1), swiped)
 
-        when {
-            pager || (inReels && single && big && !longForm) -> {
-                if (!inReels) enterReels(countFirst = false)
-                if (from != lastIndex) {
-                    val baseline = lastIndex == -1 && now - enteredAt < 4000 && now - lastCountAt < 4000
-                    lastIndex = from
-                    if (!baseline) countReel()
-                }
-            }
-            big && from >= 0 && to > from && inReels && now - enteredAt > 1500 -> {
-                // A full-height list showing several items is a normal feed, not reels.
-                inReels = false
-                lastIndex = -1
-            }
-            inReels && from < 0 && now - lastCountAt > 900 -> countReel() // app gives no index: one burst = one swipe
+        if (swiped) {
+            if (from >= 0) lastIndex = from
+            // A new reel is on screen: the previous one is dropped if it wasn't watched for 7s.
+            startCandidate(now)
         }
+    }
+
+    private companion object {
+        const val WATCH_MS = 7_000L
     }
 
     private fun countReel() {
@@ -231,12 +262,6 @@ class ReelWatchService : AccessibilityService() {
 
     // ------------------------------------------------------------------ helpers
 
-    private companion object {
-        val ID_ONLY_APPS = setOf("com.google.android.youtube")
-        val LONG_FORM = listOf("watch", "player_view", "video_player", "igtv", "longform", "live")
-        val SHORT_FORM = listOf("reel", "clip", "short", "spotlight")
-    }
-
     private fun screenSize(): Pair<Int, Int> =
         if (Build.VERSION.SDK_INT >= 30) wm.currentWindowMetrics.bounds.let { it.width() to it.height() }
         else resources.displayMetrics.let { it.widthPixels to it.heightPixels }
@@ -244,7 +269,7 @@ class ReelWatchService : AccessibilityService() {
     private fun diag(pkg: String, src: AccessibilityNodeInfo?, from: Int, to: Int, items: Int, hPct: Int, pager: Boolean) {
         val id = src?.viewIdResourceName?.substringAfter(":id/") ?: "-"
         val cls = src?.className?.toString()?.substringAfterLast('.') ?: "-"
-        val line = "${Store.APPS[pkg]} scroll · $id · $cls · $from-$to/$items · h$hPct% · ${if (pager) "REEL" else "not reel"}"
+        val line = "${Store.APPS[pkg]} scroll · $id · $cls · $from-$to/$items · h$hPct% · ${if (pager) "new reel (counts after 7s)" else "ignored"}"
         if (line != lastDiag) { lastDiag = line; Store.note(line) }
     }
 }
@@ -252,15 +277,17 @@ class ReelWatchService : AccessibilityService() {
 /** Known view ids of reels screens. Apps rename these in updates; the pager shape check covers the gap. */
 object ReelIds {
     private val MARKERS = mapOf(
-        "com.instagram.android" to listOf("clips_viewer", "clips_video_container", "clips_ufi", "clips_media", "clips_item"),
-        "com.google.android.youtube" to listOf("reel_recycler", "reel_player", "reel_watch", "shorts_player", "reel_progress"),
+        "com.instagram.android" to listOf("clips_viewer"),
+        "com.google.android.youtube" to listOf("reel_recycler", "reel_watch_player", "shorts_player"),
         "com.facebook.katana" to listOf("reels_viewer", "reel_viewer", "video_reels"),
         "com.snapchat.android" to listOf("spotlight", "discover_feed_video"),
     )
     private const val MAX_NODES = 500
 
+    fun hasIds(pkg: String) = pkg in MARKERS
+
     /** Returns the matching id, or null if this isn't a known reels screen. */
-    fun match(root: AccessibilityNodeInfo?, pkg: String): String? {
+    fun match(root: AccessibilityNodeInfo?, pkg: String, minHeight: Int): String? {
         root ?: return null
         val ids = MARKERS[pkg] ?: return null
         val queue = ArrayDeque<AccessibilityNodeInfo>()
@@ -270,9 +297,41 @@ object ReelIds {
             val node = queue.poll() ?: break
             seen++
             val id = node.viewIdResourceName?.lowercase()
-            if (id != null && ids.any { id.contains(it) }) return id.substringAfter(":id/")
+            if (id != null && ids.any { id.contains(it) } && node.isVisibleToUser) {
+                // Must actually fill the screen: a reel preview inside the home feed doesn't count.
+                val r = android.graphics.Rect(); node.getBoundsInScreen(r)
+                if (r.height() >= minHeight) return id.substringAfter(":id/")
+            }
             for (i in 0 until node.childCount) node.getChild(i)?.let { queue.add(it) }
         }
         return null
+    }
+}
+
+/** For apps without known ids: finds a strict full-screen, single-item, vertical pager. */
+object ReelShape {
+    fun isFullScreenPager(root: AccessibilityNodeInfo?, screen: Pair<Int, Int>): Boolean {
+        root ?: return false
+        val (sw, sh) = screen
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        var seen = 0
+        val r = Rect()
+        while (queue.isNotEmpty() && seen < 300) {
+            val n = queue.poll() ?: break
+            seen++
+            val cls = n.className?.toString().orEmpty()
+            if (n.isScrollable && (cls.contains("ViewPager") || cls.contains("RecyclerView"))) {
+                n.getBoundsInScreen(r)
+                val pages = (0 until n.childCount).mapNotNull { n.getChild(it) }
+                    .filter { it.isVisibleToUser }
+                    .map { c -> Rect().also { c.getBoundsInScreen(it) } }
+                    .filter { it.height() > sh * 0.2 }
+                val onePage = pages.size == 1 && pages[0].height() >= sh * 0.8
+                if (r.height() >= sh * 0.85 && r.width() >= sw * 0.9 && onePage) return true
+            }
+            for (i in 0 until n.childCount) n.getChild(i)?.let { queue.add(it) }
+        }
+        return false
     }
 }
