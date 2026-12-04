@@ -34,6 +34,7 @@ fun SettingsScreen(tick: Int) {
     var bedFrom by remember { mutableIntStateOf(Store.bedFrom()) }
     var bedTo by remember { mutableIntStateOf(Store.bedTo()) }
     var pill by remember { mutableStateOf(Store.pill()) }
+    var pillBelow by remember { mutableStateOf(Store.pillBelowBar()) }
     var appLock by remember { mutableStateOf(Store.appLock()) }
     var secure by remember { mutableStateOf(Store.secureScreens()) }
     var tracked by remember { mutableStateOf(Store.trackedApps()) }
@@ -89,8 +90,11 @@ fun SettingsScreen(tick: Int) {
 
     Reveal(4) {
         RCard {
-            Toggle("Camera counter", "Shows today's count around the front camera while a reels app is open.", pill) { on ->
+            Toggle("Live counter", "Shows today's count around the front camera while you scroll reels. Hidden everywhere else.", pill) { on ->
                 pill = on; Store.setPill(on)
+            }
+            if (pill) Toggle("Place below the status bar", "Use this if the counter is hard to see around your camera.", pillBelow) { on ->
+                pillBelow = on; Store.setPillBelowBar(on)
             }
         }
     }
@@ -145,7 +149,7 @@ fun SettingsScreen(tick: Int) {
         }
     }
 
-    Reveal(8) { Body("Reelax 0.2 · You've scrolled enough.", C.Faint, 12.sp, center = true, modifier = Modifier.fillMaxWidth()) }
+    Reveal(8) { Body("Reelax 0.3 · You've scrolled enough.", C.Faint, 12.sp, center = true, modifier = Modifier.fillMaxWidth()) }
 
     if (confirmWipe) {
         AlertDialog(

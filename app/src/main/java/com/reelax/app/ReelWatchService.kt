@@ -136,12 +136,17 @@ class ReelWatchService : AccessibilityService() {
         val from = event.fromIndex
         val to = event.toIndex
         val single = from >= 0 && (to == from || to < 0)
-        val pager = big && single
+        val srcId = src?.viewIdResourceName?.lowercase().orEmpty()
+        // Long-form players and watch pages are never reels, even when they fill the screen.
+        val longForm = LONG_FORM.any { srcId.contains(it) } && SHORT_FORM.none { srcId.contains(it) }
+        // YouTube mixes Shorts and long videos in one app, so there we trust only its Shorts ids.
+        val shapeAllowed = pkg !in ID_ONLY_APPS
+        val pager = big && single && !longForm && shapeAllowed
 
         diag(pkg, src, from, to, event.itemCount, r.height() * 100 / maxOf(sh, 1), pager)
 
         when {
-            pager -> {
+            pager || (inReels && single && big && !longForm) -> {
                 if (!inReels) enterReels(countFirst = false)
                 if (from != lastIndex) {
                     val baseline = lastIndex == -1 && now - enteredAt < 4000 && now - lastCountAt < 4000
@@ -167,8 +172,10 @@ class ReelWatchService : AccessibilityService() {
     }
 
     private fun refreshPill() {
-        if (fgPkg != null && Store.pill()) overlays.showPill(Store.reels(), Store.allowance(), Store.seconds())
-        else overlays.hidePill()
+        // Only while you're actually in a reels feed: not on the home feed, DMs or long videos.
+        if (fgPkg != null && inReels && Store.pill() && overlays.block == null) {
+            overlays.showPill(Store.reels(), Store.allowance(), Store.seconds(), Store.pillBelowBar())
+        } else overlays.hidePill()
     }
 
     // ------------------------------------------------------------------ limits
@@ -212,6 +219,12 @@ class ReelWatchService : AccessibilityService() {
 
     // ------------------------------------------------------------------ helpers
 
+    private companion object {
+        val ID_ONLY_APPS = setOf("com.google.android.youtube")
+        val LONG_FORM = listOf("watch", "player_view", "video_player", "igtv", "longform", "live")
+        val SHORT_FORM = listOf("reel", "clip", "short", "spotlight")
+    }
+
     private fun screenSize(): Pair<Int, Int> =
         if (Build.VERSION.SDK_INT >= 30) wm.currentWindowMetrics.bounds.let { it.width() to it.height() }
         else resources.displayMetrics.let { it.widthPixels to it.heightPixels }
@@ -219,7 +232,7 @@ class ReelWatchService : AccessibilityService() {
     private fun diag(pkg: String, src: AccessibilityNodeInfo?, from: Int, to: Int, items: Int, hPct: Int, pager: Boolean) {
         val id = src?.viewIdResourceName?.substringAfter(":id/") ?: "-"
         val cls = src?.className?.toString()?.substringAfterLast('.') ?: "-"
-        val line = "${Store.APPS[pkg]} scroll · $id · $cls · $from-$to/$items · h$hPct% · ${if (pager) "REEL" else "feed"}"
+        val line = "${Store.APPS[pkg]} scroll · $id · $cls · $from-$to/$items · h$hPct% · ${if (pager) "REEL" else "not reel"}"
         if (line != lastDiag) { lastDiag = line; Store.note(line) }
     }
 }

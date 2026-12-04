@@ -41,6 +41,14 @@ object Stats {
         return (n - 1 downTo 0).map { today.minusDays(it.toLong()) }.map { it to Store.reels(it.toString()) }
     }
 
+    /** Reels per app over the last 7 days. */
+    fun weekByApp(): Map<String, Int> {
+        val today = LocalDate.now()
+        val out = mutableMapOf<String, Int>()
+        (0..6).forEach { i -> Store.reelsByApp(today.minusDays(i.toLong()).toString()).forEach { (k, v) -> out[k] = (out[k] ?: 0) + v } }
+        return out
+    }
+
     fun dayLabel(d: LocalDate): String = d.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.getDefault())
 
     data class Week(
@@ -86,6 +94,7 @@ object Stats {
         appendLine("📱 ${w.reels} reels · ${formatTime(w.seconds)}")
         appendLine("📏 Scrolled ${formatDistance(w.meters)}. ${compare(w.meters)}")
         appendLine("😵 Worst day: ${w.worstDay} (${w.worstDayReels} reels)")
+        weekByApp().entries.sortedByDescending { it.value }.forEach { (pkg, n) -> appendLine("   • ${Store.APPS[pkg] ?: pkg}: $n") }
         w.topApp?.let { appendLine("🏆 Top feed: $it") }
         appendLine("🎯 Goals completed to earn reels: ${w.goalsDone}")
         appendLine("✅ Days under my limit: ${w.daysUnderLimit}/7 · streak ${w.streak}")

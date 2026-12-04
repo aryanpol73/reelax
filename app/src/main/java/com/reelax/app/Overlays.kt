@@ -65,8 +65,11 @@ class Overlays(private val service: AccessibilityService) {
     // ------------------------------------------------------------------ camera pill
 
     /** Shows or refreshes the counter around the camera. */
-    fun showPill(count: Int, allowance: Int, seconds: Long) {
-        if (pill == null) createPill()
+    private var pillBelow: Boolean? = null
+
+    fun showPill(count: Int, allowance: Int, seconds: Long, belowBar: Boolean) {
+        if (pill != null && pillBelow != belowBar) hidePill()
+        if (pill == null) { createPill(belowBar); pillBelow = belowBar }
         val color = when {
             count > allowance -> Royal.RUBY
             count >= allowance * 0.8 -> Royal.AMBER
@@ -92,8 +95,13 @@ class Overlays(private val service: AccessibilityService) {
         }.start()
     }
 
-    private fun createPill() {
-        val cut = cameraCutout()
+    private fun statusBarHeight(): Int {
+        val id = service.resources.getIdentifier("status_bar_height", "dimen", "android")
+        return if (id > 0) service.resources.getDimensionPixelSize(id) else dp(28)
+    }
+
+    private fun createPill(belowBar: Boolean) {
+        val cut = if (belowBar) null else cameraCutout()
         val side = dp(54)
         val gap = if (cut != null) cut.width() + dp(10) else dp(10)
         val height = if (cut != null) maxOf(cut.height() + dp(6), dp(30)) else dp(30)
@@ -133,7 +141,11 @@ class Overlays(private val service: AccessibilityService) {
         ).apply {
             gravity = Gravity.TOP or Gravity.START
             x = centerX - width / 2
-            y = if (cut != null) maxOf(cut.centerY() - height / 2, 0) else dp(6)
+            y = when {
+                cut != null -> maxOf(cut.centerY() - height / 2, 0)
+                belowBar -> statusBarHeight() + dp(6)
+                else -> dp(6)
+            }
             if (Build.VERSION.SDK_INT >= 28) {
                 layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
             }
@@ -141,9 +153,11 @@ class Overlays(private val service: AccessibilityService) {
         try {
             wm.addView(row, params)
             pill = row; pillCount = count; pillTime = time
+            Store.note("Counter shown at x=${params.x} y=${params.y} (${if (cut != null) "camera" else "top"})")
             row.alpha = 0f
             row.animate().alpha(1f).setDuration(250).start()
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Store.note("Counter failed: ${e.message}")
         }
     }
 

@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -82,6 +85,13 @@ fun TodayScreen(tick: Int, onEarn: () -> Unit) {
     }
 
     Reveal(3) {
+        RCard {
+            Eyebrow("Today by app")
+            AppBreakdown(null, Store.reelsByApp())
+        }
+    }
+
+    Reveal(4) {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             StatTile("Time in reels", Stats.formatTime(Store.seconds()), Modifier.weight(1f))
             StatTile("Scrolled", Stats.formatDistance(meters), Modifier.weight(1f))
@@ -91,29 +101,16 @@ fun TodayScreen(tick: Int, onEarn: () -> Unit) {
 
     Reveal(5) {
         RCard {
-            Eyebrow("This week")
-            WeekBars(Stats.history(), Store.limit())
-        }
-    }
-
-    Reveal(6) {
-        RCard {
-            Eyebrow("By app")
-            val byApp = Store.reelsByApp().entries.sortedByDescending { it.value }
-            if (byApp.isEmpty()) Body("No reels counted yet today.")
-            byApp.forEach { (pkg, n) ->
-                val share = n.toFloat() / used.coerceAtLeast(1)
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(Modifier.fillMaxWidth()) {
-                        Strong(Store.APPS[pkg] ?: pkg, 15.sp)
-                        Spacer(Modifier.weight(1f))
-                        Strong("$n", 15.sp, C.Gold)
-                    }
-                    Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50)).background(C.Raised)) {
-                        Box(Modifier.fillMaxWidth(share).height(4.dp).clip(RoundedCornerShape(50)).background(C.Gold.copy(alpha = 0.7f)))
-                    }
-                }
-            }
+            Eyebrow("This week · tap a day")
+            val days = Stats.history()
+            var picked by remember { mutableIntStateOf(days.size - 1) }
+            WeekBars(days, Store.limit(), picked) { picked = it }
+            val (date, _) = days[picked]
+            Spacer(Modifier.height(4.dp))
+            AppBreakdown(
+                if (picked == days.size - 1) "Today" else date.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.getDefault()),
+                Store.reelsByApp(date.toString()),
+            )
         }
     }
 
@@ -123,6 +120,36 @@ fun TodayScreen(tick: Int, onEarn: () -> Unit) {
             Strong("Earn them.", 20.sp)
             Body("Finish a LeetCode problem, push to GitHub, run a focus session, or hit your own goal.")
             GoldButton("See goals", onClick = onEarn)
+        }
+    }
+}
+
+/** Reels per app, biggest first, with a share bar each and the total underneath. */
+@Composable
+fun AppBreakdown(title: String?, byApp: Map<String, Int>) {
+    val total = byApp.values.sum()
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        title?.let { Strong(it, 15.sp, C.Muted) }
+        if (byApp.isEmpty()) Body("No reels counted.", C.Faint, 13.sp)
+        byApp.entries.sortedByDescending { it.value }.forEach { (pkg, n) ->
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth()) {
+                    Strong(Store.APPS[pkg] ?: pkg, 15.sp)
+                    Spacer(Modifier.weight(1f))
+                    Strong("$n reels", 15.sp, C.Gold)
+                }
+                Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50)).background(C.Raised)) {
+                    Box(Modifier.fillMaxWidth(n.toFloat() / total.coerceAtLeast(1)).height(4.dp).clip(RoundedCornerShape(50)).background(C.Gold.copy(alpha = 0.7f)))
+                }
+            }
+        }
+        if (byApp.isNotEmpty()) {
+            Box(Modifier.fillMaxWidth().height(1.dp).background(C.Line))
+            Row(Modifier.fillMaxWidth()) {
+                Strong("Total", 16.sp)
+                Spacer(Modifier.weight(1f))
+                Display("$total", 22.sp, C.Gold)
+            }
         }
     }
 }
@@ -192,6 +219,12 @@ fun WrappedScreen(tick: Int) {
         }
     }
     Reveal(5) {
+        RCard {
+            Eyebrow("This week by app")
+            AppBreakdown(null, Stats.weekByApp())
+        }
+    }
+    Reveal(6) {
         GoldButton("Share my Wrapped", Modifier.fillMaxWidth()) {
             val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, Stats.shareText(w))
             ctx.startActivity(Intent.createChooser(send, "Share your Wrapped"))

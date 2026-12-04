@@ -275,6 +275,10 @@ object Store {
     fun pill() = bool("pill", true)
     fun setPill(v: Boolean) = put("pill", v)
 
+    /** Put the counter just below the status bar instead of around the camera. */
+    fun pillBelowBar() = bool("pillBelow", false)
+    fun setPillBelowBar(v: Boolean) = put("pillBelow", v)
+
     fun appLock() = bool("appLock", true)
     fun setAppLock(v: Boolean) = put("appLock", v)
 

@@ -39,6 +39,8 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -196,12 +198,14 @@ fun Ring(progress: Float, color: Color, size: Dp, stroke: Dp = 14.dp, content: @
 
 /** Seven-day bars with a dashed limit line. Today is gold, other days muted. */
 @Composable
-fun WeekBars(days: List<Pair<LocalDate, Int>>, limit: Int) {
+fun WeekBars(days: List<Pair<LocalDate, Int>>, limit: Int, selected: Int = days.size - 1, onSelect: (Int) -> Unit = {}) {
     val max = maxOf(days.maxOfOrNull { it.second } ?: 0, limit, 1)
     val grow = remember { Animatable(0f) }
     LaunchedEffect(Unit) { grow.animateTo(1f, tween(900, easing = FastOutSlowInEasing)) }
     Column {
-        Canvas(Modifier.fillMaxWidth().height(120.dp)) {
+        Canvas(Modifier.fillMaxWidth().height(120.dp).pointerInput(days.size) {
+            detectTapGestures { o -> onSelect((o.x / (size.width / days.size)).toInt().coerceIn(0, days.size - 1)) }
+        }) {
             val n = days.size
             val slot = size.width / n
             val barW = slot * 0.42f
@@ -209,7 +213,7 @@ fun WeekBars(days: List<Pair<LocalDate, Int>>, limit: Int) {
                 val h = size.height * (v.toFloat() / max) * grow.value
                 val x = i * slot + (slot - barW) / 2
                 val color = when {
-                    i == n - 1 -> statusColor(v, limit)
+                    i == selected -> statusColor(v, limit)
                     v > limit -> C.Ruby.copy(alpha = 0.55f)
                     else -> C.Gold.copy(alpha = 0.35f)
                 }
@@ -224,7 +228,7 @@ fun WeekBars(days: List<Pair<LocalDate, Int>>, limit: Int) {
             days.forEachIndexed { i, (d, _) ->
                 Text(
                     Stats.dayLabel(d), Modifier.weight(1f),
-                    style = TextStyle(fontSize = 11.sp, textAlign = TextAlign.Center, color = if (i == days.size - 1) C.Gold else C.Faint),
+                    style = TextStyle(fontSize = 11.sp, textAlign = TextAlign.Center, color = if (i == selected) C.Gold else C.Faint),
                 )
             }
         }
