@@ -1,79 +1,310 @@
 package com.reelax.app
 
 import android.content.Context
-import android.content.SharedPreferences
+import android.os.Handler
+import android.os.Looper
+import org.json.JSONArray
+import org.json.JSONObject
 import java.time.LocalDate
+import java.util.UUID
 
-/** Everything Reelax remembers, kept on the phone in SharedPreferences. */
+enum class GoalType(val label: String, val verified: Boolean) {
+    LEETCODE("LeetCode", true),
+    GITHUB("GitHub", true),
+    FOCUS("Focus session", true),
+    CUSTOM("Custom goal", false),
+}
+
+/** Something the user does to earn reels. [param] is a username, minutes, or empty. */
+data class Goal(
+    val id: String,
+    val type: GoalType,
+    val title: String,
+    val param: String,
+    val reward: Int,
+    val maxPerDay: Int,
+)
+
+data class Earned(val goalId: String, val title: String, val reels: Int)
+
+/**
+ * All Reelax state, kept in memory and saved encrypted through [Vault].
+ * The service and the app run in one process, so they share this object.
+ */
 object Store {
-    /** Apps we watch, with the label shown in the UI. */
+    /** Short-video apps Reelax can watch. */
     val APPS = linkedMapOf(
-        "com.instagram.android" to "Instagram Reels",
+        "com.instagram.android" to "Instagram",
         "com.google.android.youtube" to "YouTube Shorts",
-        "com.facebook.katana" to "Facebook Reels",
-        "com.snapchat.android" to "Snapchat Spotlight",
+        "com.facebook.katana" to "Facebook",
+        "com.snapchat.android" to "Snapchat",
+        "in.mohalla.video" to "Moj",
+        "com.eterno.shortvideos" to "Josh",
+        "in.mohalla.sharechat" to "ShareChat",
+        "com.zhiliaoapp.musically" to "TikTok",
     )
 
-    private fun prefs(ctx: Context): SharedPreferences =
-        ctx.applicationContext.getSharedPreferences("reelax", Context.MODE_PRIVATE)
+    private lateinit var app: Context
+    private var root = JSONObject()
+    private val handler = Handler(Looper.getMainLooper())
+    private var saveQueued = false
+
+    /** Recent detection notes for the Diagnostics screen. Memory only, never saved. */
+    val diagnostics = ArrayDeque<String>()
+
+    @Synchronized
+    fun init(ctx: Context) {
+        if (::app.isInitialized) return
+        app = ctx.applicationContext
+        root = Vault.read(app)?.let { runCatching { JSONObject(it) }.getOrNull() } ?: JSONObject()
+    }
+
+    // ------------------------------------------------------------ persistence
+
+    private fun changed() {
+        if (saveQueued) return
+        saveQueued = true
+        handler.postDelayed({ flush() }, 2000)
+    }
+
+    @Synchronized
+    fun flush() {
+        saveQueued = false
+        runCatching { Vault.write(app, root.toString()) }
+    }
+
+    @Synchronized
+    fun wipeEverything() {
+        root = JSONObject()
+        Vault.wipe(app)
+        diagnostics.clear()
+    }
+
+    fun note(s: String) {
+        diagnostics.addFirst(s)
+        while (diagnostics.size > 60) diagnostics.removeLast()
+    }
+
+    // ------------------------------------------------------------ days
 
     fun today(): String = LocalDate.now().toString()
 
-    // ---- counts ----
-    fun addReel(ctx: Context, pkg: String) {
-        val key = "reels_${today()}_$pkg"
-        val p = prefs(ctx)
-        p.edit().putInt(key, p.getInt(key, 0) + 1).apply()
+    private fun obj(parent: JSONObject, key: String): JSONObject =
+        parent.optJSONObject(key) ?: JSONObject().also { parent.put(key, it) }
+
+    private fun day(date: String) = obj(obj(root, "days"), date)
+    private fun peekDay(date: String): JSONObject? = root.optJSONObject("days")?.optJSONObject(date)
+
+    @Synchronized
+    fun addReel(pkg: String) {
+        val r = obj(day(today()), "r")
+        r.put(pkg, r.optInt(pkg) + 1)
+        changed()
     }
 
-    fun reelsByApp(ctx: Context, date: String = today()): Map<String, Int> =
-        APPS.keys.associateWith { prefs(ctx).getInt("reels_${date}_$it", 0) }
-
-    fun reels(ctx: Context, date: String = today()): Int = reelsByApp(ctx, date).values.sum()
-
-    fun addSeconds(ctx: Context, secs: Long) {
-        val key = "secs_${today()}"
-        val p = prefs(ctx)
-        p.edit().putLong(key, p.getLong(key, 0) + secs).apply()
+    @Synchronized
+    fun addSeconds(pkg: String, secs: Long) {
+        val s = obj(day(today()), "s")
+        s.put(pkg, s.optLong(pkg) + secs)
+        changed()
     }
 
-    fun seconds(ctx: Context, date: String = today()): Long = prefs(ctx).getLong("secs_$date", 0)
-
-    // ---- reel tax ----
-    fun bonus(ctx: Context, date: String = today()): Int = prefs(ctx).getInt("bonus_$date", 0)
-    fun problemsPaid(ctx: Context, date: String = today()): Int = prefs(ctx).getInt("paid_$date", 0)
-
-    fun claimedIds(ctx: Context): Set<String> = prefs(ctx).getStringSet("claimed", emptySet()) ?: emptySet()
-
-    /** Records newly claimed LeetCode submissions and grants their reels. */
-    fun claim(ctx: Context, ids: List<String>) {
-        if (ids.isEmpty()) return
-        val p = prefs(ctx)
-        val d = today()
-        p.edit()
-            .putStringSet("claimed", claimedIds(ctx) + ids)
-            .putInt("bonus_$d", bonus(ctx) + ids.size * reelsPerProblem(ctx))
-            .putInt("paid_$d", problemsPaid(ctx) + ids.size)
-            .apply()
+    @Synchronized
+    fun reelsByApp(date: String = today()): Map<String, Int> {
+        val r = peekDay(date)?.optJSONObject("r") ?: return emptyMap()
+        return r.keys().asSequence().associateWith { r.optInt(it) }.filterValues { it > 0 }
     }
 
-    /** Reels allowed today: the daily limit plus whatever the reel tax unlocked. */
-    fun allowance(ctx: Context): Int = limit(ctx) + bonus(ctx)
+    fun reels(date: String = today()): Int = reelsByApp(date).values.sum()
 
-    // ---- settings ----
-    fun limit(ctx: Context) = prefs(ctx).getInt("limit", 30)
-    fun setLimit(ctx: Context, v: Int) = prefs(ctx).edit().putInt("limit", v).apply()
+    @Synchronized
+    fun seconds(date: String = today()): Long {
+        val s = peekDay(date)?.optJSONObject("s") ?: return 0
+        return s.keys().asSequence().sumOf { s.optLong(it) }
+    }
 
-    fun friction(ctx: Context) = prefs(ctx).getBoolean("friction", true)
-    fun setFriction(ctx: Context, v: Boolean) = prefs(ctx).edit().putBoolean("friction", v).apply()
+    @Synchronized
+    fun bonus(date: String = today()): Int = peekDay(date)?.optInt("bonus") ?: 0
 
-    /** How many reels past the limit growing friction allows before the hard lock. 0 = lock at once. */
-    fun lockAfter(ctx: Context) = prefs(ctx).getInt("lockAfter", 10)
-    fun setLockAfter(ctx: Context, v: Int) = prefs(ctx).edit().putInt("lockAfter", v).apply()
+    @Synchronized
+    fun earned(date: String = today()): List<Earned> {
+        val a = peekDay(date)?.optJSONArray("earned") ?: return emptyList()
+        return (0 until a.length()).map { a.getJSONObject(it) }
+            .map { Earned(it.getString("g"), it.getString("t"), it.getInt("n")) }
+    }
 
-    fun reelsPerProblem(ctx: Context) = prefs(ctx).getInt("perProblem", 10)
-    fun setReelsPerProblem(ctx: Context, v: Int) = prefs(ctx).edit().putInt("perProblem", v).apply()
+    fun earnedToday(goalId: String) = earned().count { it.goalId == goalId }
 
-    fun leetcodeUser(ctx: Context) = prefs(ctx).getString("lcUser", "") ?: ""
-    fun setLeetcodeUser(ctx: Context, v: String) = prefs(ctx).edit().putString("lcUser", v.trim()).apply()
+    fun allowance(): Int = limit() + bonus()
+
+    /** Days in a row (ending yesterday, or today if already under) that stayed within the limit. */
+    fun streak(): Int {
+        var d = LocalDate.now().minusDays(1)
+        var n = 0
+        while (n < 365) {
+            val key = d.toString()
+            if (peekDay(key) == null || reels(key) > limit()) break
+            n++; d = d.minusDays(1)
+        }
+        return n
+    }
+
+    // ------------------------------------------------------------ earning reels
+
+    @Synchronized
+    fun isClaimed(id: String): Boolean {
+        val a = root.optJSONArray("claimed") ?: return false
+        return (0 until a.length()).any { a.getString(it) == id }
+    }
+
+    /** Grants a goal's reward once. [proofId] stops the same proof paying twice. */
+    @Synchronized
+    fun grant(goal: Goal, detail: String, proofId: String?): Boolean {
+        if (earnedToday(goal.id) >= goal.maxPerDay) return false
+        if (proofId != null) {
+            if (isClaimed(proofId)) return false
+            val a = root.optJSONArray("claimed") ?: JSONArray().also { root.put("claimed", it) }
+            a.put(proofId)
+            while (a.length() > 500) a.remove(0)
+        }
+        val d = day(today())
+        d.put("bonus", d.optInt("bonus") + goal.reward)
+        val e = d.optJSONArray("earned") ?: JSONArray().also { d.put("earned", it) }
+        e.put(JSONObject().put("g", goal.id).put("t", detail).put("n", goal.reward))
+        changed()
+        return true
+    }
+
+    // ------------------------------------------------------------ goals
+
+    @Synchronized
+    fun goals(): List<Goal> {
+        val a = root.optJSONArray("goals") ?: return emptyList()
+        return (0 until a.length()).mapNotNull { i ->
+            val o = a.getJSONObject(i)
+            runCatching {
+                Goal(o.getString("id"), GoalType.valueOf(o.getString("type")), o.getString("title"),
+                    o.optString("param"), o.getInt("reward"), o.getInt("max"))
+            }.getOrNull()
+        }
+    }
+
+    @Synchronized
+    fun addGoal(type: GoalType, title: String, param: String, reward: Int, maxPerDay: Int) {
+        val a = root.optJSONArray("goals") ?: JSONArray().also { root.put("goals", it) }
+        a.put(JSONObject().put("id", UUID.randomUUID().toString()).put("type", type.name).put("title", title)
+            .put("param", param).put("reward", reward).put("max", maxPerDay))
+        changed()
+    }
+
+    @Synchronized
+    fun removeGoal(id: String) {
+        val a = root.optJSONArray("goals") ?: return
+        val kept = JSONArray()
+        for (i in 0 until a.length()) if (a.getJSONObject(i).getString("id") != id) kept.put(a.getJSONObject(i))
+        root.put("goals", kept)
+        changed()
+    }
+
+    // ------------------------------------------------------------ focus sessions
+
+    data class Focus(val goalId: String, val endsAt: Long, val broken: Boolean)
+
+    @Synchronized
+    fun focus(): Focus? = root.optJSONObject("focus")?.let {
+        Focus(it.getString("g"), it.getLong("end"), it.optBoolean("broken"))
+    }
+
+    @Synchronized
+    fun startFocus(goalId: String, minutes: Int) {
+        root.put("focus", JSONObject().put("g", goalId).put("end", System.currentTimeMillis() + minutes * 60_000L))
+        changed()
+    }
+
+    @Synchronized
+    fun breakFocus() {
+        val f = root.optJSONObject("focus") ?: return
+        if (System.currentTimeMillis() < f.getLong("end") && !f.optBoolean("broken")) {
+            f.put("broken", true); changed()
+        }
+    }
+
+    @Synchronized
+    fun clearFocus() { root.remove("focus"); changed() }
+
+    // ------------------------------------------------------------ settings
+
+    private val cfg: JSONObject get() = obj(root, "set")
+
+    private fun int(k: String, def: Int) = cfg.optInt(k, def)
+    private fun bool(k: String, def: Boolean) = cfg.optBoolean(k, def)
+    @Synchronized private fun put(k: String, v: Any) { cfg.put(k, v); changed() }
+
+    /**
+     * Daily limit. Lowering it works at once; raising it only starts tomorrow,
+     * so you can't loosen the rules in a weak moment.
+     */
+    @Synchronized
+    fun limit(): Int {
+        val pending = cfg.optInt("nextLimit", -1)
+        val from = cfg.optString("nextFrom", "")
+        if (pending > 0 && from.isNotEmpty() && today() >= from) {
+            cfg.put("limit", pending); cfg.remove("nextLimit"); cfg.remove("nextFrom"); changed()
+        }
+        return int("limit", 30)
+    }
+
+    fun pendingLimit(): Int? = cfg.optInt("nextLimit", -1).takeIf { it > 0 }
+
+    @Synchronized
+    fun setLimit(v: Int) {
+        if (v <= limit()) {
+            cfg.put("limit", v); cfg.remove("nextLimit"); cfg.remove("nextFrom")
+        } else {
+            cfg.put("nextLimit", v); cfg.put("nextFrom", LocalDate.now().plusDays(1).toString())
+        }
+        changed()
+    }
+
+    fun friction() = bool("friction", true)
+    fun setFriction(v: Boolean) = put("friction", v)
+
+    fun lockAfter() = int("lockAfter", 10)
+    fun setLockAfter(v: Int) = put("lockAfter", v)
+
+    fun pill() = bool("pill", true)
+    fun setPill(v: Boolean) = put("pill", v)
+
+    fun appLock() = bool("appLock", true)
+    fun setAppLock(v: Boolean) = put("appLock", v)
+
+    fun secureScreens() = bool("secure", true)
+    fun setSecureScreens(v: Boolean) = put("secure", v)
+
+    fun bedtime() = bool("bed", false)
+    fun setBedtime(v: Boolean) = put("bed", v)
+    fun bedFrom() = int("bedFrom", 23)
+    fun setBedFrom(v: Int) = put("bedFrom", v)
+    fun bedTo() = int("bedTo", 6)
+    fun setBedTo(v: Int) = put("bedTo", v)
+
+    fun inBedtime(hour: Int = java.time.LocalTime.now().hour): Boolean {
+        if (!bedtime()) return false
+        val from = bedFrom(); val to = bedTo()
+        return if (from <= to) hour in from until to else hour >= from || hour < to
+    }
+
+    @Synchronized
+    fun trackedApps(): Set<String> {
+        val off = cfg.optJSONArray("appsOff")
+        val offSet = if (off == null) emptySet() else (0 until off.length()).map { off.getString(it) }.toSet()
+        return APPS.keys - offSet
+    }
+
+    @Synchronized
+    fun setTracked(pkg: String, on: Boolean) {
+        val off = trackedApps().let { APPS.keys - it }.toMutableSet()
+        if (on) off.remove(pkg) else off.add(pkg)
+        cfg.put("appsOff", JSONArray(off.toList())); changed()
+    }
 }

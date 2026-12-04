@@ -11,15 +11,27 @@ android {
         applicationId = "com.reelax.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
+    }
+
+    // One permanent release key (kept in GitHub secrets) so every update installs over the last.
+    val keystorePath = System.getenv("REELAX_KEYSTORE")?.takeIf { java.io.File(it).length() > 0 }
+    signingConfigs {
+        if (keystorePath != null) create("release") {
+            storeFile = file(keystorePath)
+            storePassword = System.getenv("REELAX_STORE_PASSWORD")
+            keyAlias = System.getenv("REELAX_KEY_ALIAS")
+            keyPassword = System.getenv("REELAX_KEY_PASSWORD")
+        }
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
-            // Signed with the debug key so the APK installs directly for personal use.
-            signingConfig = signingConfigs.getByName("debug")
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
         }
     }
     compileOptions {
@@ -36,4 +48,6 @@ dependencies {
     implementation(libs.compose.ui)
     implementation(libs.compose.material3)
     implementation(libs.compose.tooling.preview)
+    implementation(libs.androidx.biometric)
+    implementation(libs.androidx.fragment)
 }

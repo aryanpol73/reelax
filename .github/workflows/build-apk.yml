@@ -18,7 +18,16 @@ jobs:
           distribution: temurin
           java-version: 17
       - uses: gradle/actions/setup-gradle@v4
+      - name: Restore signing key
+        env:
+          KEYSTORE_B64: ${{ secrets.REELAX_KEYSTORE_B64 }}
+        run: if [ -n "$KEYSTORE_B64" ]; then echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/reelax.jks"; fi
       - name: Build release APK
+        env:
+          REELAX_KEYSTORE: ${{ runner.temp }}/reelax.jks
+          REELAX_STORE_PASSWORD: ${{ secrets.REELAX_STORE_PASSWORD }}
+          REELAX_KEY_ALIAS: reelax
+          REELAX_KEY_PASSWORD: ${{ secrets.REELAX_STORE_PASSWORD }}
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon assembleRelease

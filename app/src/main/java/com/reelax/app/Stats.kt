@@ -5,15 +5,13 @@ import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
 
-/** Scroll odometer and the weekly "Brain-rot Wrapped" numbers. */
+/** Scroll odometer, history and the weekly "Brain-rot Wrapped". */
 object Stats {
     /** One reel swipe moves the feed about one screen height. */
-    fun screenHeightMeters(ctx: Context): Double {
+    fun meters(ctx: Context, reels: Int): Double {
         val m = ctx.resources.displayMetrics
-        return m.heightPixels / m.ydpi.toDouble() * 0.0254
+        return reels * (m.heightPixels / m.ydpi.toDouble() * 0.0254)
     }
-
-    fun meters(ctx: Context, reels: Int) = reels * screenHeightMeters(ctx)
 
     fun formatDistance(m: Double): String =
         if (m >= 1000) "%.2f km".format(m / 1000) else "%.0f m".format(m)
@@ -25,11 +23,10 @@ object Stats {
         "cricket pitches" to 20.12,
     )
 
-    /** "about 2.3 Eiffel Towers", picking the biggest landmark the distance passes. */
     fun compare(m: Double): String {
-        if (m < 1) return "Not even a metre yet."
+        if (m < 1) return "Not even a metre yet. Keep it that way."
         val (name, h) = LANDMARKS.firstOrNull { m >= it.second } ?: LANDMARKS.last()
-        return "That's %.1f %s tall.".format(m / h, name)
+        return "That's %.1f %s.".format(m / h, name)
     }
 
     fun formatTime(secs: Long): String {
@@ -38,6 +35,14 @@ object Stats {
         return if (h > 0) "${h}h ${min}m" else "${min}m"
     }
 
+    /** Reels per day for the last [n] days, oldest first. */
+    fun history(n: Int = 7): List<Pair<LocalDate, Int>> {
+        val today = LocalDate.now()
+        return (n - 1 downTo 0).map { today.minusDays(it.toLong()) }.map { it to Store.reels(it.toString()) }
+    }
+
+    fun dayLabel(d: LocalDate): String = d.dayOfWeek.getDisplayName(TextStyle.NARROW, Locale.getDefault())
+
     data class Week(
         val reels: Int,
         val seconds: Long,
@@ -45,44 +50,45 @@ object Stats {
         val worstDay: String,
         val worstDayReels: Int,
         val topApp: String?,
-        val problemsPaid: Int,
+        val goalsDone: Int,
+        val reelsEarned: Int,
         val daysUnderLimit: Int,
         val lastWeekReels: Int,
+        val streak: Int,
     )
 
     fun week(ctx: Context): Week {
         val today = LocalDate.now()
-        val days = (0..6).map { today.minusDays(it.toLong()) }
-        val perDay = days.associateWith { Store.reels(ctx, it.toString()) }
+        val days = (0..6).map { today.minusDays(it.toLong()).toString() }
+        val perDay = days.associateWith { Store.reels(it) }
         val worst = perDay.maxBy { it.value }
         val byApp = mutableMapOf<String, Int>()
-        days.forEach { d ->
-            Store.reelsByApp(ctx, d.toString()).forEach { (pkg, n) -> byApp[pkg] = (byApp[pkg] ?: 0) + n }
-        }
-        val top = byApp.filter { it.value > 0 }.maxByOrNull { it.value }?.key
-        val limit = Store.limit(ctx)
+        days.forEach { d -> Store.reelsByApp(d).forEach { (pkg, n) -> byApp[pkg] = (byApp[pkg] ?: 0) + n } }
         val total = perDay.values.sum()
+        val earned = days.flatMap { Store.earned(it) }
         return Week(
             reels = total,
-            seconds = days.sumOf { Store.seconds(ctx, it.toString()) },
+            seconds = days.sumOf { Store.seconds(it) },
             meters = meters(ctx, total),
-            worstDay = worst.key.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault()),
+            worstDay = LocalDate.parse(worst.key).dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault()),
             worstDayReels = worst.value,
-            topApp = top?.let { Store.APPS[it] },
-            problemsPaid = days.sumOf { Store.problemsPaid(ctx, it.toString()) },
-            daysUnderLimit = perDay.values.count { it <= limit },
-            lastWeekReels = (7..13).sumOf { Store.reels(ctx, today.minusDays(it.toLong()).toString()) },
+            topApp = byApp.maxByOrNull { it.value }?.key?.let { Store.APPS[it] },
+            goalsDone = earned.size,
+            reelsEarned = earned.sumOf { it.reels },
+            daysUnderLimit = perDay.values.count { it <= Store.limit() },
+            lastWeekReels = (7..13).sumOf { Store.reels(today.minusDays(it.toLong()).toString()) },
+            streak = Store.streak(),
         )
     }
 
     fun shareText(w: Week): String = buildString {
-        appendLine("🧠 My Brain-rot Wrapped (last 7 days)")
+        appendLine("👑 My Reelax Wrapped (last 7 days)")
         appendLine("📱 ${w.reels} reels · ${formatTime(w.seconds)}")
         appendLine("📏 Scrolled ${formatDistance(w.meters)}. ${compare(w.meters)}")
         appendLine("😵 Worst day: ${w.worstDay} (${w.worstDayReels} reels)")
         w.topApp?.let { appendLine("🏆 Top feed: $it") }
-        appendLine("💻 LeetCode problems paid as reel tax: ${w.problemsPaid}")
-        appendLine("✅ Days under my limit: ${w.daysUnderLimit}/7")
-        append("Tracked with Reelax")
+        appendLine("🎯 Goals completed to earn reels: ${w.goalsDone}")
+        appendLine("✅ Days under my limit: ${w.daysUnderLimit}/7 · streak ${w.streak}")
+        append("Reelax. You've scrolled enough.")
     }
 }
