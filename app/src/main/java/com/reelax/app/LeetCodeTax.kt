@@ -1,4 +1,4 @@
-package com.reelbrake.app
+package com.reelax.app
 
 import android.content.Context
 import org.json.JSONObject
@@ -38,7 +38,7 @@ object LeetCodeTax {
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json")
                 setRequestProperty("Referer", "https://leetcode.com/$user/")
-                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) ReelBrake")
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android) Reelax")
             }
             conn.outputStream.use { it.write(body.toByteArray()) }
             if (conn.responseCode !in 200..299) return Result.Error("LeetCode answered ${conn.responseCode}. Try again in a bit.")

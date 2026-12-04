@@ -24,16 +24,16 @@ jobs:
           chmod +x gradlew
           ./gradlew --no-daemon assembleRelease
       - name: Rename APK
-        run: cp app/build/outputs/apk/release/app-release.apk ReelBrake.apk
+        run: cp app/build/outputs/apk/release/app-release.apk Reelax.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: ReelBrake-apk
-          path: ReelBrake.apk
+          name: Reelax-apk
+          path: Reelax.apk
       - name: Publish as the "latest" release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
-          name: ReelBrake (latest build)
-          files: ReelBrake.apk
+          name: Reelax (latest build)
+          files: Reelax.apk
           prerelease: true
           make_latest: true

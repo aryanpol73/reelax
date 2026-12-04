@@ -4,11 +4,11 @@ plugins {
 }
 
 android {
-    namespace = "com.reelbrake.app"
+    namespace = "com.reelax.app"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.reelbrake.app"
+        applicationId = "com.reelax.app"
         minSdk = 26
         targetSdk = 36
         versionCode = 1

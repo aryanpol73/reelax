@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">ReelBrake</string>
-    <string name="service_label">ReelBrake reel counter</string>
-    <string name="service_description">Counts the reels and shorts you scroll in Instagram, YouTube, Facebook and Snapchat, and shows a break screen when you pass your daily limit. Everything stays on this phone; nothing is sent anywhere.</string>
+    <string name="app_name">Reelax</string>
+    <string name="service_label">Reelax reel counter</string>
+    <string name="service_description">Reelax counts the reels and shorts you scroll in Instagram, YouTube, Facebook and Snapchat, and shows a break screen when you pass your daily limit. Everything stays on this phone; nothing is sent anywhere.</string>
 </resources>

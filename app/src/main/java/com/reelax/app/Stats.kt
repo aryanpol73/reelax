@@ -1,4 +1,4 @@
-package com.reelbrake.app
+package com.reelax.app
 
 import android.content.Context
 import java.time.LocalDate
@@ -83,6 +83,6 @@ object Stats {
         w.topApp?.let { appendLine("🏆 Top feed: $it") }
         appendLine("💻 LeetCode problems paid as reel tax: ${w.problemsPaid}")
         appendLine("✅ Days under my limit: ${w.daysUnderLimit}/7")
-        append("Tracked with ReelBrake")
+        append("Tracked with Reelax")
     }
 }

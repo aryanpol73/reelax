@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "ReelBrake"
+rootProject.name = "Reelax"
 include(":app")

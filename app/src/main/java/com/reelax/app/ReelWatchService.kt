@@ -1,4 +1,4 @@
-package com.reelbrake.app
+package com.reelax.app
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent

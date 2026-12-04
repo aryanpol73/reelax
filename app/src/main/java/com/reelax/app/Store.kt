@@ -1,10 +1,10 @@
-package com.reelbrake.app
+package com.reelax.app
 
 import android.content.Context
 import android.content.SharedPreferences
 import java.time.LocalDate
 
-/** Everything ReelBrake remembers, kept on the phone in SharedPreferences. */
+/** Everything Reelax remembers, kept on the phone in SharedPreferences. */
 object Store {
     /** Apps we watch, with the label shown in the UI. */
     val APPS = linkedMapOf(
@@ -15,7 +15,7 @@ object Store {
     )
 
     private fun prefs(ctx: Context): SharedPreferences =
-        ctx.applicationContext.getSharedPreferences("reelbrake", Context.MODE_PRIVATE)
+        ctx.applicationContext.getSharedPreferences("reelax", Context.MODE_PRIVATE)
 
     fun today(): String = LocalDate.now().toString()
 

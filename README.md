@@ -1,4 +1,6 @@
-# ReelBrake
+# Reelax
+
+**Reelax. You've scrolled enough.**
 
 An Android app that counts the reels you scroll and helps you stop.
 
@@ -12,13 +14,13 @@ An Android app that counts the reels you scroll and helps you stop.
 All data stays on the phone.
 
 ## Install
-1. Download `ReelBrake.apk` from the [latest release](../../releases/tag/latest).
+1. Download `Reelax.apk` from the [latest release](../../releases/tag/latest).
 2. Open it on your phone and allow installing from that app when asked.
-3. Open ReelBrake and turn on its Accessibility service. If the toggle is greyed out:
+3. Open Reelax and turn on its Accessibility service. If the toggle is greyed out:
    App info → ⋮ → **Allow restricted settings**, then try again.
 
 Every push to `main` rebuilds the APK with GitHub Actions.
 
 ## When counting stops working
 Apps rename their screens in updates. The view ids used to spot reels screens are in
-`app/src/main/java/com/reelbrake/app/ReelDetector.kt`.
+`app/src/main/java/com/reelax/app/ReelDetector.kt`.

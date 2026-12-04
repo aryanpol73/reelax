@@ -1,4 +1,4 @@
-package com.reelbrake.app
+package com.reelax.app
 
 import android.content.Context
 import android.content.Intent
@@ -138,7 +138,7 @@ private fun TodayScreen(tick: Int) {
     val allowance = Store.allowance(ctx)
     val meters = Stats.meters(ctx, used)
 
-    Text("ReelBrake", fontSize = 28.sp, fontWeight = FontWeight.Bold)
+    Text("Reelax", fontSize = 28.sp, fontWeight = FontWeight.Bold)
 
     if (!serviceEnabled(ctx)) SetupCard()
 
@@ -181,7 +181,7 @@ private fun SetupCard() {
     Card(colors = CardDefaults.cardColors(containerColor = Accent.copy(alpha = 0.18f)), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Turn on the reel counter", fontWeight = FontWeight.Bold, fontSize = 18.sp)
-            Muted("ReelBrake needs Accessibility access to see when a reels screen is open. Nothing leaves your phone.")
+            Muted("Reelax needs Accessibility access to see when a reels screen is open. Nothing leaves your phone.")
             Muted("Greyed out? Android blocks this for apps installed from a file. Open App info → ⋮ (top right) → \"Allow restricted settings\", then try again.")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("Open Accessibility") }
